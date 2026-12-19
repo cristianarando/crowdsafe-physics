@@ -1,33 +1,206 @@
-/* Replay stores received snapshots; studies execute complete server-side runs. */
-const analysisPanel=document.createElement('section');analysisPanel.className='panel workspace';
-analysisPanel.innerHTML=`<h2>Replay & spatial analysis</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="replay-live">Live view</button><button id="replay-back">Previous frame</button><button id="replay-play">Play replay</button><button id="replay-next">Next frame</button><select id="layer" style="width:auto"><option value="load">Pair load · N/m</option><option value="density">Density · persons/m² (1 m bins)</option><option value="velocity">Velocity vectors · m/s</option><option value="paths">Trajectories</option><option value="contacts">Elastic contacts · N</option><option value="exposure">Sampled exposure · s above 1,600 N/m</option></select><button id="replay-export">Export recorded frames</button></div><input id="replay-time" type="range" min="0" max="0" value="0"><p id="replay-info">Recording live snapshots (maximum 2,000 frames).</p><h3>Inspect agent</h3><select id="agent-probe" style="max-width:220px"></select><pre id="agent-info"></pre><h3>Synchronized A/B replay</h3><button id="capture-a">Capture recorded run as A</button><button id="capture-b">Capture recorded run as B</button><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div>A<canvas id="compare-a" width="650" height="500" style="width:100%;background:#102335"></canvas></div><div>B<canvas id="compare-b" width="650" height="500" style="width:100%;background:#102335"></canvas></div></div><p id="compare-info">Capture each run before resetting. Shared load color scale: 0–6,000 N/m.</p>`;
-document.querySelector('main').after(analysisPanel);
-let recorded=[],replayIndex=0,replayMode=false,replayTimer=null,runA=null,runB=null,displayFrame=null;
-const baseDraw=draw;
-function displayAnalysis(state){baseDraw(state);displayFrame=state;const canvas=byId('room'),ctx=canvas.getContext('2d'),{scale,point}=transform(canvas,state.room),layer=byId('layer').value;
- if(layer==='density'){const bins=new Map();state.positions.forEach(p=>{const key=Math.floor(p[0])+','+Math.floor(p[1]);bins.set(key,(bins.get(key)||0)+1);});for(const [key,count] of bins){const [x,y]=key.split(',').map(Number);ctx.fillStyle=`rgba(238,90,38,${Math.min(.75,count/8)})`;ctx.fillRect(...point(x,y+1),scale,scale);ctx.fillStyle='#fff';ctx.font='16px monospace';ctx.fillText(count.toFixed(1),...point(x+.1,y+.5));}}
- if(layer==='velocity'){ctx.strokeStyle='#fff';state.positions.forEach((p,i)=>{const v=state.velocities[i];ctx.beginPath();ctx.moveTo(...point(...p));ctx.lineTo(...point(p[0]+v[0]*.4,p[1]+v[1]*.4));ctx.stroke();});}
- if(layer==='contacts'){ctx.strokeStyle='#ffb657';for(const [i,j,load] of (state.contacts??[])){ctx.lineWidth=Math.min(8,1+load/3000);ctx.beginPath();ctx.moveTo(...point(...state.positions[i]));ctx.lineTo(...point(...state.positions[j]));ctx.stroke();}}
- if(layer==='paths'){const ids=new Set(state.ids);ctx.strokeStyle='#71b9df88';ctx.lineWidth=1;for(const id of ids){ctx.beginPath();let started=false;for(const frame of recorded){if(frame.time>state.time)break;const i=frame.ids.indexOf(id);if(i>=0){const p=point(...frame.positions[i]);if(started)ctx.lineTo(...p);else{ctx.moveTo(...p);started=true;}}}ctx.stroke();}}
- if(layer==='exposure'){state.ids.forEach((id,i)=>{const value=sampledExposure(id,state.time);ctx.fillStyle='#fff';ctx.font='14px monospace';ctx.fillText(value.toFixed(1)+'s',...point(...state.positions[i]));});}
- const previous=byId('agent-probe').value;byId('agent-probe').replaceChildren(...state.ids.map(id=>new Option('Agent '+id,id)));if(state.ids.includes(+previous))byId('agent-probe').value=previous;probe();
+/* Post-Processor Replay Buffer, Synchronized A/B Comparison & Dense Agent Probe Table */
+'use strict';
+
+let replayIndex = 0;
+let replayTimer = null;
+let runA = null;
+let runB = null;
+
+function sampledExposure(id, time) {
+  let value = 0;
+  for (let j = 1; j < recorded.length && recorded[j].time <= time; j++) {
+    const before = recorded[j - 1];
+    const i = before.ids.indexOf(id);
+    if (i >= 0 && (before.pressure[i] ?? 0) > (before.config?.physics?.risk_threshold ?? 1600)) {
+      value += recorded[j].time - before.time;
+    }
+  }
+  return value;
 }
-function sampledExposure(id,time){let value=0;for(let j=1;j<recorded.length&&recorded[j].time<=time;j++){const before=recorded[j-1],i=before.ids.indexOf(id);if(i>=0&&before.pressure[i]>1600)value+=recorded[j].time-before.time;}return value;}
-function probe(){if(!displayFrame)return;const id=+byId('agent-probe').value,i=displayFrame.ids.indexOf(id);byId('agent-info').textContent=i<0?'Agent unavailable.':`ID ${id} | position ${displayFrame.positions[i].map(v=>v.toFixed(2)).join(', ')} m | speed ${Math.hypot(...displayFrame.velocities[i]).toFixed(2)} m/s | load ${displayFrame.pressure[i].toFixed(1)} N/m | sampled exposure ${sampledExposure(id,displayFrame.time).toFixed(2)} s`;}
-byId('agent-probe').onchange=probe;
-draw=state=>{if(!recorded.length||state.time<recorded.at(-1).time){recorded=[];replayMode=false;}if(!recorded.length||state.time!==recorded.at(-1).time){recorded.push(structuredClone(state));if(recorded.length>2000)recorded.shift();}byId('replay-time').max=Math.max(0,recorded.length-1);if(!replayMode){replayIndex=recorded.length-1;byId('replay-time').value=replayIndex;displayAnalysis(state);}byId('replay-info').textContent=`${replayMode?'REPLAY':'LIVE'} · ${recorded.length} received frames · displayed t=${(displayFrame?.time??0).toFixed(2)} s. Replay does not change server state.`;};
-function seek(index){if(!recorded.length)return;replayMode=true;send('pause');replayIndex=Math.max(0,Math.min(recorded.length-1,index));byId('replay-time').value=replayIndex;displayAnalysis(recorded[replayIndex]);compare(recorded[replayIndex].time);byId('replay-info').textContent=`REPLAY · t=${recorded[replayIndex].time.toFixed(2)} s · frame ${replayIndex+1}/${recorded.length}`;}
-byId('replay-time').oninput=event=>seek(+event.target.value);byId('replay-back').onclick=()=>seek(replayIndex-1);byId('replay-next').onclick=()=>seek(replayIndex+1);byId('replay-live').onclick=()=>{clearInterval(replayTimer);replayTimer=null;replayMode=false;if(lastState)displayAnalysis(lastState);};byId('replay-play').onclick=()=>{if(replayTimer){clearInterval(replayTimer);replayTimer=null;return;}seek(replayIndex);replayTimer=setInterval(()=>{if(replayIndex>=recorded.length-1){clearInterval(replayTimer);replayTimer=null;}else seek(replayIndex+1);},80);};byId('layer').onchange=()=>{if(displayFrame)displayAnalysis(displayFrame);};byId('replay-export').onclick=()=>downloadJSON('crowdsafe-replay.json',{schema_version:1,sampling:'received WebSocket frames; maximum 2000',frames:recorded});
-byId('capture-a').onclick=()=>{runA=structuredClone(recorded);compare(displayFrame?.time??0);};byId('capture-b').onclick=()=>{runB=structuredClone(recorded);compare(displayFrame?.time??0);};
-function compare(time){const frames=[];for(const [id,run] of [['compare-a',runA],['compare-b',runB]]){if(!run?.length){frames.push(null);continue;}const frame=run.reduce((best,f)=>Math.abs(f.time-time)<Math.abs(best.time-time)?f:best,run[0]);renderGeometry(byId(id),frame.room,frame);frames.push(frame);}byId('compare-info').textContent=frames.map((f,i)=>`${i?'B':'A'}: ${f?'t='+f.time.toFixed(2)+' s, seed '+f.config.seed+', evacuated '+f.evacuated:'not captured'}`).join(' | ')+' · nearest recorded times; shared load scale 0–6,000 N/m';}
-const studyPanel=document.createElement('section');studyPanel.className='panel workspace';studyPanel.innerHTML=`<h2>Replicated experiments & calibration</h2><div class="workspace-grid"><div><h3>Paired A/B and parameter sweep</h3><button id="study-a">Save current settings as A</button><button id="study-b">Save current settings as B</button><p id="saved-candidates">Save settings to compare scenarios.</p><label>Distinct seeds (comma separated)<input id="study-seeds" value="7,11,19"></label><label>Desired-speed sweep (optional; comma separated)<input id="study-speeds" placeholder="1,2,3.5,5,7"></label><button id="start-study">Run experiment</button></div><div><h3>Calibrate desired speed against observed RMET</h3><p class="helper">Upload JSON rows with seed, split (train or validation), and rmet (restricted mean evacuation time in seconds). Use matching geometry, population and observation horizon. Only training rows select the speed; validation seeds must be separate.</p><input id="calibration-file" type="file" accept=".json,application/json"><label>Candidate speeds (m/s)<input id="calibration-speeds" value="1,2,3.5,5,7"></label><button id="start-calibration">Fit & validate</button></div></div><button id="cancel-study">Cancel active study</button><button id="export-study">Export study results</button><p id="study-progress" role="status"></p><div id="study-results" style="overflow:auto"></div>`;analysisPanel.after(studyPanel);
-let candidateA=null,candidateB=null,activeJob=null,studyResult=null,pollTimer=null;
-byId('study-a').onclick=()=>{candidateA=structuredClone(controls());byId('saved-candidates').textContent='A saved'+(candidateB?' · B saved':'');};byId('study-b').onclick=()=>{candidateB=structuredClone(controls());byId('saved-candidates').textContent=(candidateA?'A saved · ':'')+'B saved';};
-function numberList(id){const text=byId(id).value.trim();if(!text)return [];const values=text.split(',').map(x=>Number(x.trim()));if(values.some(v=>!Number.isFinite(v)))throw Error('Enter comma-separated finite numbers.');return values;}
-async function launchStudy(request){try{const response=await fetch('/api/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});const data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));activeJob=data.id;studyResult=null;byId('study-results').replaceChildren();byId('study-progress').textContent='Study running…';clearTimeout(pollTimer);pollStudy();}catch(e){byId('study-progress').textContent=e.message;}}
-byId('start-study').onclick=()=>{try{const seeds=numberList('study-seeds'),speeds=numberList('study-speeds');const candidates=speeds.length?speeds.map(speed=>({...controls(),speed})):[candidateA,candidateB].filter(Boolean);if(!candidates.length)throw Error('Save A/B or provide speed sweep values.');launchStudy({mode:'study',seeds,candidates});}catch(e){byId('study-progress').textContent=e.message;}};
-byId('start-calibration').onclick=async()=>{try{const file=byId('calibration-file').files[0];if(!file||file.size>1000000)throw Error('Choose an observations JSON file under 1 MB.');const observations=JSON.parse(await file.text());launchStudy({mode:'calibration',controls:controls(),speeds:numberList('calibration-speeds'),observations});}catch(e){byId('study-progress').textContent=e.message;}};
-async function pollStudy(){if(!activeJob)return;try{const response=await fetch('/api/studies/'+activeJob);if(!response.ok)throw Error('Study unavailable.');const job=await response.json();byId('study-progress').textContent=`${job.status}: ${job.completed}/${job.total} completed`+(job.error?' · '+job.error:'');if(job.status==='running')pollTimer=setTimeout(pollStudy,1500);else{studyResult=job.result;renderStudy(job.result);}}catch(e){byId('study-progress').textContent=e.message;}}
-function renderStudy(result){const target=byId('study-results');target.replaceChildren();if(!result)return;if(result.summaries){const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;font:12px monospace';const head=table.insertRow();['Candidate','Metric','Observed n','Mean','SD','95% CI of mean','Censored runs'].forEach(text=>{const cell=document.createElement('th');cell.textContent=text;head.append(cell);});for(const summary of result.summaries)for(const [key,s] of Object.entries(summary.metrics)){const row=table.insertRow();[summary.candidate===0?'A':'Candidate '+summary.candidate,key,s.n,s.mean?.toFixed(3)??'unobserved',s.sd?.toFixed(3)??'—',s.ci95?.map(v=>v.toFixed(3)).join(' to ')??'—',summary.censored].forEach(value=>{const c=row.insertCell();c.textContent=value;c.style.cssText='padding:8px;border-bottom:1px solid #dae3e9';});}target.append(table);const pre=document.createElement('pre');pre.textContent='Paired changes (candidate − A)\n'+JSON.stringify(result.paired,null,2);target.append(pre);}else{const pre=document.createElement('pre');pre.textContent=JSON.stringify(result,null,2);target.append(pre);}}
-byId('cancel-study').onclick=async()=>{if(activeJob)await fetch('/api/studies/'+activeJob+'/cancel',{method:'POST'});};byId('export-study').onclick=()=>{if(studyResult)downloadJSON('crowdsafe-study.json',studyResult);};
-if(lastState)draw(lastState);
+
+function updateAgentInspector() {
+  const probeEl = byId('agent-probe'), infoEl = byId('agent-info'), sparkWrap = byId('agent-spark-wrap');
+  if (!displayFrame || !probeEl || !infoEl) return;
+  const ids = displayFrame.ids || [];
+  const prev = selectedAgentId !== null ? String(selectedAgentId) : probeEl.value;
+  probeEl.replaceChildren(new Option('Click agent…', ''), ...ids.map(id => new Option(`#${id}`, String(id))));
+  if (ids.includes(+prev)) { probeEl.value = prev; selectedAgentId = +prev; }
+  const idx = ids.indexOf(selectedAgentId);
+  if (idx < 0) {
+    infoEl.innerHTML = '<p class="prop-note">Click any pedestrian in 2D Plan viewport to inspect kinematics.</p>';
+    if (sparkWrap) sparkWrap.hidden = true;
+    return;
+  }
+  const pos = displayFrame.positions[idx], vel = displayFrame.velocities?.[idx] || [0, 0];
+  const spd = Math.hypot(vel[0], vel[1]), v0 = displayFrame.desired_speeds?.[idx] ?? 0;
+  const load = displayFrame.pressure?.[idx] ?? 0, vd = displayFrame.voronoi_density?.[idx] ?? 0;
+  const los = vd < 0.31 ? 'A' : vd < 0.43 ? 'B' : vd < 0.72 ? 'C' : vd < 1.08 ? 'D' : vd < 2.17 ? 'E' : 'F';
+  const exp = sampledExposure(selectedAgentId, displayFrame.time);
+  const st = displayFrame.arch_members?.includes(selectedAgentId) ? 'ARCH' : displayFrame.time < (displayFrame.start_times?.[idx] ?? 0) ? 'WAIT' : 'MOVE';
+  infoEl.innerHTML = `<table class="prop-grid">
+    <tr><td class="p-lbl">State</td><td class="p-val">${st}</td><td class="p-unit">—</td></tr>
+    <tr><td class="p-lbl">Position</td><td class="p-val">${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}</td><td class="p-unit">m</td></tr>
+    <tr><td class="p-lbl">Radius rᵢ</td><td class="p-val">${(displayFrame.radii[idx] ?? 0.3).toFixed(3)}</td><td class="p-unit">m</td></tr>
+    <tr><td class="p-lbl">Speed / v₀</td><td class="p-val">${spd.toFixed(2)} / ${v0.toFixed(2)}</td><td class="p-unit">m/s</td></tr>
+    <tr><td class="p-lbl">Radial Load</td><td class="p-val">${load.toFixed(1)}</td><td class="p-unit">N/m</td></tr>
+    <tr><td class="p-lbl">Voronoi ρᵢ</td><td class="p-val">${vd.toFixed(2)} (LoS ${los})</td><td class="p-unit">p/m²</td></tr>
+    <tr><td class="p-lbl">Exposure</td><td class="p-val">${exp.toFixed(2)}</td><td class="p-unit">s</td></tr>
+    <tr><td class="p-lbl">Target Exit</td><td class="p-val">E${(displayFrame.exit_assignments?.[idx] ?? 0) + 1}</td><td class="p-unit">—</td></tr>
+  </table>`;
+  if (sparkWrap && agentHistory.length >= 2) {
+    sparkWrap.hidden = false;
+    const c = byId('agent-spark'), { w, h, dpr } = fitCanvasDPI(c), ctx = c.getContext('2d');
+    ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = themeToken('--chart-bg'); ctx.fillRect(0, 0, w, h);
+    const t0 = agentHistory[0].t, span = Math.max(0.5, agentHistory.at(-1).t - t0);
+    const pMax = Math.max(1600, ...agentHistory.map(a => a.p)), vMax = Math.max(1, ...agentHistory.map(a => a.v));
+    ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.4; ctx.beginPath();
+    agentHistory.forEach((a, i) => { const x = 2 + ((a.t - t0) / span) * (w - 4), y = h - 4 - (a.p / pMax) * (h - 8); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.stroke();
+    ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 1.3; ctx.beginPath();
+    agentHistory.forEach((a, i) => { const x = 2 + ((a.t - t0) / span) * (w - 4), y = h - 4 - (a.v / vMax) * (h - 8); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.stroke(); ctx.restore();
+  }
+}
+window.updateAgentInspector = updateAgentInspector;
+
+function drawEmptyCanvas(canvas, msg) {
+  if (!canvas) return;
+  const { w, h, dpr } = fitCanvasDPI(canvas);
+  const ctx = canvas.getContext('2d');
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const light = typeof isLightTheme === 'function' ? isLightTheme() : false;
+  ctx.fillStyle = light ? '#eef1f6' : '#0c0f13'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = light ? 'rgba(100,116,139,0.22)' : 'rgba(148,163,184,0.16)';
+  ctx.setLineDash([4, 4]); ctx.strokeRect(12, 12, Math.max(0, w - 24), Math.max(0, h - 24)); ctx.setLineDash([]);
+  ctx.fillStyle = light ? '#475569' : '#8e9bab';
+  ctx.font = '11.5px ui-monospace, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(msg, w / 2, h / 2 + 4);
+  ctx.restore();
+}
+
+function renderReplayCanvas(state) {
+  const c = byId('replay-canvas');
+  const kpi = byId('replay-kpi-strip');
+  if (!c) return;
+  if (!state || !state.room) {
+    drawEmptyCanvas(c, 'Run a simulation in Model & Sim to populate replay frames.');
+    if (kpi) kpi.textContent = 't=— | Evac — | P=— N/m | Q=— /s | Arch —';
+    return;
+  }
+  const total = state.config?.n_agents ?? (state.evacuated + (state.positions?.length || 0));
+  if (kpi) {
+    kpi.textContent = `t=${state.time.toFixed(2)}s | Evac ${state.evacuated}/${total} | P=${Math.round(state.peak_pressure ?? 0)} N/m | Q=${(state.flow ?? 0).toFixed(2)} /s | Arch ${state.arch_active ? 'LOCK' : 'CLR'}`;
+  }
+  renderCADScene(c, state, {
+    camera: { mode: '2d', zoom: 1.0, panX: 0, panY: 0 },
+    forces: byId('rep-forces')?.checked ?? true,
+    voronoi: byId('rep-voronoi')?.checked ?? false,
+    paths: byId('rep-trails')?.checked ?? true,
+    velocity: byId('rep-vectors')?.checked ?? false,
+    gates: byId('rep-gates')?.checked ?? true,
+    density: false,
+  });
+}
+
+function displayAnalysis(state) {
+  if (!state) return;
+  draw(state);
+  updateTelemetryUI(state);
+  updateAgentInspector();
+  renderReplayCanvas(state);
+}
+
+function compareFrames(time) {
+  const specs = [['compare-a', 'compare-label-a', 'Run A', runA], ['compare-b', 'compare-label-b', 'Run B', runB]];
+  const summary = [];
+  for (const [cid, lid, label, run] of specs) {
+    const lbl = byId(lid), canvas = byId(cid);
+    if (!run?.length) {
+      if (lbl) lbl.textContent = `${label} · not captured`;
+      drawEmptyCanvas(canvas, `${label} empty — click "Capture current → ${label.slice(-1)}"`);
+      summary.push(`${label}: —`);
+      continue;
+    }
+    const frame = run.reduce((best, f) => Math.abs(f.time - time) < Math.abs(best.time - time) ? f : best, run[0]);
+    renderCADScene(canvas, frame, { isCompare: true });
+    if (lbl) lbl.textContent = `${label} | t=${frame.time.toFixed(2)}s | ${frame.evacuated}/${frame.config.n_agents} exited | P=${Math.round(frame.peak_pressure)} N/m`;
+    summary.push(`${label}: t=${frame.time.toFixed(2)}s`);
+  }
+  byId('compare-info').textContent = summary.join(' | ');
+}
+
+function updateAnalysisView() {
+  const frame = replayMode ? recorded[replayIndex] : (displayFrame || lastState);
+  renderReplayCanvas(frame || null);
+  compareFrames(frame?.time ?? 0);
+}
+window.updateAnalysisView = updateAnalysisView;
+
+function seek(index) {
+  if (!recorded.length) { notify('No recorded frames yet. Run the simulation first.'); return; }
+  replayMode = true; send('pause');
+  replayIndex = Math.max(0, Math.min(recorded.length - 1, index));
+  byId('replay-time').value = replayIndex;
+  displayAnalysis(recorded[replayIndex]);
+  compareFrames(recorded[replayIndex].time);
+  byId('replay-info').textContent = `REPLAY | t=${recorded[replayIndex].time.toFixed(2)}s | ${replayIndex + 1}/${recorded.length}`;
+}
+
+receiveHandlers.push((state, isNewRun) => {
+  if (isNewRun) { clearInterval(replayTimer); replayTimer = null; replayMode = false; byId('replay-play').textContent = 'Play Replay'; }
+  if (!recorded.length || state.time !== recorded.at(-1).time) {
+    recorded.push(structuredClone(state));
+    if (recorded.length > 2000) recorded.shift();
+  }
+  const s = byId('replay-time'); if (s) s.max = Math.max(0, recorded.length - 1);
+  if (!replayMode) {
+    replayIndex = recorded.length - 1; if (s) s.value = replayIndex;
+    byId('replay-info').textContent = `LIVE | ${recorded.length} frames | t=${state.time.toFixed(2)}s`;
+    updateAgentInspector();
+    if (document.body.dataset.workspace === 'analysis') {
+      renderReplayCanvas(state);
+      compareFrames(state.time);
+    }
+  }
+});
+
+['rep-forces', 'rep-voronoi', 'rep-trails', 'rep-vectors', 'rep-gates'].forEach(id => {
+  byId(id)?.addEventListener('change', () => updateAnalysisView());
+});
+byId('agent-probe').onchange = () => {
+  selectedAgentId = byId('agent-probe').value === '' ? null : +byId('agent-probe').value;
+  agentHistory = []; updateAgentInspector();
+  if (displayFrame) renderCADScene(byId('room'), displayFrame, { camera });
+  if (document.body.dataset.workspace === 'analysis') renderReplayCanvas(displayFrame);
+};
+byId('replay-time').oninput = e => seek(+e.target.value);
+byId('replay-back').onclick = () => seek(replayIndex - 1);
+byId('replay-next').onclick = () => seek(replayIndex + 1);
+byId('replay-live').onclick = () => { clearInterval(replayTimer); replayTimer = null; replayMode = false; byId('replay-play').textContent = 'Play Replay'; if (lastState) displayAnalysis(lastState); };
+byId('replay-play').onclick = () => {
+  if (replayTimer) { clearInterval(replayTimer); replayTimer = null; byId('replay-play').textContent = 'Play Replay'; return; }
+  if (recorded.length <= 1) { notify('Run the simulation briefly to record frames before playing replay.'); return; }
+  if (replayIndex >= recorded.length - 1) replayIndex = 0;
+  byId('replay-play').textContent = 'Pause'; seek(replayIndex);
+  replayTimer = setInterval(() => {
+    if (replayIndex >= recorded.length - 1) { clearInterval(replayTimer); replayTimer = null; byId('replay-play').textContent = 'Play Replay'; }
+    else seek(replayIndex + 1);
+  }, 70);
+};
+byId('replay-export').onclick = () => {
+  if (!recorded.length) { notify('No recorded frames to export.'); return; }
+  downloadJSON('crowdsafe-replay.json', { schema_version: 3, frames: recorded });
+};
+byId('capture-a').onclick = () => {
+  if (!recorded.length) { notify('No frames recorded yet — run simulation first.'); return; }
+  runA = structuredClone(recorded); compareFrames(displayFrame?.time ?? 0); notify(`Captured Run A (${runA.length} frames).`);
+};
+byId('capture-b').onclick = () => {
+  if (!recorded.length) { notify('No frames recorded yet — run simulation first.'); return; }
+  runB = structuredClone(recorded); compareFrames(displayFrame?.time ?? 0); notify(`Captured Run B (${runB.length} frames).`);
+};
+window.addEventListener('resize', () => {
+  if (document.body.dataset.workspace === 'analysis') updateAnalysisView();
+});

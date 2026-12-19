@@ -37,7 +37,7 @@ def desired_force(velocities, directions, desired_speed, physics: Physics):
     return physics.mass * (speed * directions - velocities) / physics.tau
 
 
-def pair_forces(positions, velocities, radii, physics: Physics):
+def pair_forces(positions, velocities, radii, physics: Physics, directions=None):
     r"""Return pair forces (N,N,2), normal load, compression and overlap (N,N).
 
     Axis 0 is the receiving body i, axis 1 the source j. The relative velocity
@@ -45,6 +45,12 @@ def pair_forces(positions, velocities, radii, physics: Physics):
     nonpositive. Diagonals are explicitly zero, since a body cannot push itself.
     Coincident distinct centers get antisymmetric horizontal normals so even
     the singular fallback respects Newton's third law.
+
+    When ``directions`` is provided and ``physics.anisotropy_lambda < 1.0``,
+    the psychological exponential social repulsion is weighted by the
+    Johansson–Helbing–Shukla (2007) angular vision factor
+    ``lambda + (1 - lambda) * (1 + cos(phi_ij)) / 2``, while elastic
+    compression and tangential friction remain strictly reciprocal.
     """
     delta = positions[:, None, :] - positions[None, :, :]
     distance = np.linalg.norm(delta, axis=2)
@@ -59,7 +65,15 @@ def pair_forces(positions, velocities, radii, physics: Physics):
     compression = physics.k * overlap
     # Clipping at 50 only guards pathological input overflow; normal runs are
     # far below it. Negative exponents underflow harmlessly at long distances.
-    normal_load = physics.A * np.exp(np.clip(signed_overlap / physics.B, -745, 50)) + compression
+    social = physics.A * np.exp(np.clip(signed_overlap / physics.B, -745, 50))
+    if directions is not None and physics.anisotropy_lambda < 1.0 and n > 0:
+        # Unit vector from receiver i toward source j is -normal[i, j].
+        cos_phi = -np.sum(normal * directions[:, None, :], axis=2)
+        lam = physics.anisotropy_lambda
+        vision_weight = lam + (1.0 - lam) * 0.5 * (1.0 + cos_phi)
+        np.fill_diagonal(vision_weight, 0.0)
+        social = social * vision_weight
+    normal_load = social + compression
     np.fill_diagonal(normal_load, 0.0)
     relative_velocity = velocities[None, :, :] - velocities[:, None, :]
     sliding = np.sum(relative_velocity * tangent, axis=2)
@@ -100,7 +114,8 @@ def total_forces(positions, velocities, radii, room: Room, physics: Physics, des
     Pair tensor reduction over axis 1 adds neighbors, not Cartesian axes.
     All outputs are Newtons except the diagnostic overlap matrix (meters).
     """
-    pair, normal, compression, overlap = pair_forces(positions, velocities, radii, physics)
+    eff_directions = desired_directions(positions, radii, room) if directions is None else directions
+    pair, normal, compression, overlap = pair_forces(positions, velocities, radii, physics, directions=eff_directions)
     boundary, boundary_load = boundary_forces(positions, velocities, radii, room, physics)
-    drive = desired_force(velocities, desired_directions(positions, radii, room) if directions is None else directions, desired_speed, physics)
+    drive = desired_force(velocities, eff_directions, desired_speed, physics)
     return ForceResult(drive + pair.sum(axis=1) + boundary, normal, compression, boundary_load, overlap)

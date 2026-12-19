@@ -71,6 +71,60 @@ def design_search(request,build,progress,cancelled):
         note='Seeded random single-pillar search with nondominated selection on training means; held-out seeds evaluated after selection. Not a global optimum or code-compliance assessment.')
 
 
+def evolutionary_search(request, build, progress, cancelled):
+    """SciPy Differential Evolution single-pillar search with held-out validation."""
+    from dataclasses import replace as dc_replace
+    from src.config import Pillar
+    from src.optimization.pillar_evolver import optimize_pillar
+    base = request['controls']
+    seeds = request['seeds']
+    holdout = request['validation_seeds']
+    if set(seeds) & set(holdout):
+        raise ValueError('Training and validation seeds must be disjoint.')
+    engine, _ = build(base)
+    if engine.config.room.pillars:
+        raise ValueError('Start Differential Evolution from a baseline room without pillars.')
+    maxiter = int(request.get('maxiter', 2))
+    popsize = int(request.get('popsize', 3))
+    search_seed = int(request.get('search_seed', 2026))
+    progress(0, 2)
+    if cancelled():
+        return dict(cancelled=True)
+    search = optimize_pillar(engine.config, seeds=tuple(seeds), maxiter=maxiter,
+                             popsize=popsize, search_seed=search_seed)
+    progress(1, 2)
+    if cancelled():
+        return dict(cancelled=True)
+    room_dict = engine.config.to_dict()['room']
+    pillar = search['pillar']
+    opt_room = dict(room_dict, pillars=[pillar])
+    baseline_cand = dict(base, room=room_dict)
+    optimal_cand = dict(base, room=opt_room)
+    validation = run_study(dict(candidates=[baseline_cand, optimal_cand], seeds=holdout),
+                           build, lambda *args: None, cancelled)
+    progress(2, 2)
+    if validation.get('cancelled'):
+        return validation
+    return dict(
+        kind='differential_evolution',
+        model_revision='population-grid-v4',
+        search_seed=search_seed,
+        maxiter=maxiter,
+        popsize=popsize,
+        pillar=pillar,
+        recommended_room=opt_room,
+        score=search['score'],
+        baseline_score=search['baseline_score'],
+        initial_population_best=search['initial_population_best'],
+        evaluations=search['evaluations'],
+        training_seeds=list(seeds),
+        validation_seeds=list(holdout),
+        scipy_message=search['scipy_message'],
+        validation=validation,
+        note='SciPy Differential Evolution of (x, y, R) on training seeds; independent baseline vs selected pillar comparison evaluated on held-out seeds. Not a proof of global optimality or building-code compliance.',
+    )
+
+
 def monte_carlo(request,build,progress,cancelled):
     rows=[];trace=[];minimum=request.get('minimum',4);tolerance=request.get('half_width',.5)
     for i,seed in enumerate(request['seeds']):

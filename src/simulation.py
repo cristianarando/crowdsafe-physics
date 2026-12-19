@@ -15,42 +15,175 @@ from src.config import SimulationConfig
 from src.physics.geometry import segment_distances, wall_segments
 from src.physics.forces import total_forces
 from src.physics.integrator import semi_implicit_euler, velocity_verlet
-from src.analytics.telemetry import Telemetry, radial_pressure
+from src.analytics.telemetry import Telemetry, radial_pressure, local_crowd_densities
 from src.analytics.arch_detector import ArchTracker, detect_arch
 
 
-def initial_state(config: SimulationConfig):
-    r"""Sample an upstream separated lattice and radii using a local RNG.
+def _valid_zone_lattice(room, physics, bounds=None):
+    r"""Build separated lattice points inside ``bounds``=(x,y,w,h) or legacy region."""
+    maximum = physics.radius + physics.radius_spread
+    spacing = 2 * maximum + 0.09
+    if bounds is not None:
+        x, y, w, h = bounds
+        xs = np.arange(x + maximum + 0.03, x + w - maximum - 0.03, spacing)
+        ys = np.arange(y + maximum + 0.03, y + h - maximum - 0.03, spacing)
+    elif room.spawn is not None:
+        x, y, w, h = room.spawn
+        xs = np.arange(x + maximum + 0.03, x + w - maximum - 0.03, spacing)
+        ys = np.arange(y + maximum + 0.03, y + h - maximum - 0.03, spacing)
+    else:
+        xs = np.arange(maximum + 0.15, room.width - 3.1, spacing)
+        ys = np.arange(maximum + 0.15, room.height - maximum - 0.1, spacing)
+    if not len(xs) or not len(ys):
+        return np.zeros((0, 2), dtype=float)
+    lattice = np.array([(px, py) for px in xs for py in ys], dtype=float)
+    if bounds is not None or room.spawn is not None:
+        distance, _, _ = segment_distances(lattice, wall_segments(room))
+        valid = (distance >= maximum + 0.03).all(axis=1)
+        for pillar in room.pillars:
+            valid &= np.linalg.norm(lattice - [pillar.x, pillar.y], axis=1) >= pillar.radius + maximum + 0.03
+        lattice = lattice[valid]
+    return lattice
 
-    Lattice spacing exceeds 2*r_max; independent jitter is limited to preserve
-    nonoverlap. The final 3.1 m upstream of the exit is left clear for design
-    comparisons. Positions are (N,2) meters, velocities (N,2) m/s, radii (N,).
-    Custom walls/pillars cannot intersect initial disks: invalid runs fail
-    clearly rather than relocating agents differently between treatments.
-    """
+
+def _valid_spawn_lattice(room, physics):
+    r"""Build separated lattice points matching ``initial_state`` constraints."""
+    if room.spawn_zones:
+        parts = [_valid_zone_lattice(room, physics, (z.x, z.y, z.width, z.height)) for z in room.spawn_zones]
+        nonempty = [p for p in parts if len(p)]
+        return np.vstack(nonempty) if nonempty else np.zeros((0, 2), dtype=float)
+    return _valid_zone_lattice(room, physics)
+
+
+def compute_initial_capacity(room, physics) -> int:
+    r"""Return exact maximum number of agents fitting the initial lattice."""
+    return int(len(_valid_spawn_lattice(room, physics)))
+
+
+def _allocate_zone_counts(zones, total_n: int) -> list[int]:
+    r"""Distribute ``total_n`` occupants across SpawnZones respecting fixed counts."""
+    counts: list[int | None] = [z.count for z in zones]
+    fixed_total = sum(c for c in counts if c is not None)
+    free_indices = [i for i, c in enumerate(counts) if c is None]
+    if not free_indices:
+        if fixed_total != total_n:
+            # Scale proportionally only when explicit counts disagree with crowd slider
+            if fixed_total <= 0:
+                return [total_n // len(zones) + (1 if i < total_n % len(zones) else 0) for i in range(len(zones))]
+            scaled = [total_n * (z.count or 0) / fixed_total for z in zones]
+            floors = [int(s) for s in scaled]
+            rem = total_n - sum(floors)
+            order = sorted(range(len(zones)), key=lambda i: scaled[i] - floors[i], reverse=True)
+            for i in order[:rem]:
+                floors[i] += 1
+            return floors
+        return [c or 0 for c in counts]
+    remaining = max(0, total_n - fixed_total)
+    weights = np.array([zones[i].weight * zones[i].width * zones[i].height for i in free_indices], dtype=float)
+    weights /= max(float(weights.sum()), 1e-12)
+    raw = remaining * weights
+    floors = [int(v) for v in raw]
+    rem = remaining - sum(floors)
+    order = sorted(range(len(free_indices)), key=lambda k: raw[k] - floors[k], reverse=True)
+    for k in order[:rem]:
+        floors[k] += 1
+    out = [c or 0 for c in counts]
+    for idx, val in zip(free_indices, floors):
+        out[idx] = val
+    return out
+
+
+def _sample_poisson_zone(rng, bounds, radii_slice, walls, pillars, existing_pos, existing_rad):
+    r"""Blue-noise dart-throwing placement with adaptive clearance relaxation."""
+    x, y, w, h = bounds
+    placed: list[np.ndarray] = []
+    placed_r: list[float] = []
+    gaps = (0.18, 0.10, 0.05, 0.02, 0.005)
+    for i, r in enumerate(radii_slice):
+        lo_x, hi_x = x + r + 0.03, x + w - r - 0.03
+        lo_y, hi_y = y + r + 0.03, y + h - r - 0.03
+        if lo_x >= hi_x or lo_y >= hi_y:
+            return None
+        found = None
+        for gap in gaps:
+            for _ in range(90):
+                cand = np.array([rng.uniform(lo_x, hi_x), rng.uniform(lo_y, hi_y)], dtype=float)
+                if len(walls):
+                    d_wall, _, _ = segment_distances(cand[None, :], walls)
+                    if np.any(d_wall < r + 0.03):
+                        continue
+                if any(np.hypot(cand[0] - pl.x, cand[1] - pl.y) < pl.radius + r + 0.03 for pl in pillars):
+                    continue
+                if existing_pos:
+                    ex = np.asarray(existing_pos)
+                    er = np.asarray(existing_rad)
+                    if np.any(np.linalg.norm(ex - cand, axis=1) < er + r + gap):
+                        continue
+                if placed:
+                    pl_arr = np.asarray(placed)
+                    pr_arr = np.asarray(placed_r)
+                    if np.any(np.linalg.norm(pl_arr - cand, axis=1) < pr_arr + r + gap):
+                        continue
+                found = cand
+                break
+            if found is not None:
+                break
+        if found is None:
+            return None
+        placed.append(found)
+        placed_r.append(float(r))
+    return np.asarray(placed, dtype=float) if placed else np.zeros((0, 2), dtype=float)
+
+
+def initial_state(config: SimulationConfig):
+    r"""Sample initial positions (lattice or blue-noise Poisson across spawn zones)."""
     rng = np.random.default_rng(config.seed)
     p, room = config.physics, config.room
     maximum = p.radius + p.radius_spread
-    spacing = 2 * maximum + 0.09
-    xs = np.arange(maximum + 0.15, room.width - 3.1, spacing)
-    ys = np.arange(maximum + 0.15, room.height - maximum - 0.1, spacing)
-    if room.spawn is not None:
-        x, y, w, h = room.spawn
-        xs = np.arange(x+maximum+.03, x+w-maximum-.03, spacing)
-        ys = np.arange(y+maximum+.03, y+h-maximum-.03, spacing)
-    lattice = np.array([(x, y) for x in xs for y in ys])
-    if room.spawn is not None and len(lattice):
-        distance, _, _ = segment_distances(lattice, wall_segments(room))
-        valid = (distance >= maximum+.03).all(axis=1)
-        for pillar in room.pillars:
-            valid &= np.linalg.norm(lattice-[pillar.x,pillar.y], axis=1) >= pillar.radius+maximum+.03
-        lattice = lattice[valid]
-    if len(lattice) < config.n_agents:
-        raise ValueError(f"Upstream lattice holds {len(lattice)} agents; reduce crowd size or enlarge the room.")
-    chosen = rng.permutation(len(lattice))[:config.n_agents]
-    positions = lattice[chosen] + rng.uniform(-0.025, 0.025, (config.n_agents, 2))
-    radii = rng.uniform(p.radius - p.radius_spread, maximum, config.n_agents)
-    distance, _, _ = segment_distances(positions, wall_segments(room))
+    walls = wall_segments(room)
+
+    if not room.spawn_zones and room.spawn_distribution == "lattice":
+        lattice = _valid_zone_lattice(room, p)
+        if len(lattice) < config.n_agents:
+            raise ValueError(f"Upstream lattice holds {len(lattice)} agents; reduce crowd size or enlarge the room.")
+        chosen = rng.permutation(len(lattice))[:config.n_agents]
+        positions = lattice[chosen] + rng.uniform(-0.025, 0.025, (config.n_agents, 2))
+        radii = rng.uniform(p.radius - p.radius_spread, maximum, config.n_agents)
+    else:
+        radii = rng.uniform(p.radius - p.radius_spread, maximum, config.n_agents)
+        if room.spawn_zones:
+            zone_bounds = [(z.x, z.y, z.width, z.height) for z in room.spawn_zones]
+            zone_counts = _allocate_zone_counts(room.spawn_zones, config.n_agents)
+        elif room.spawn is not None:
+            zone_bounds = [tuple(room.spawn)]
+            zone_counts = [config.n_agents]
+        else:
+            zone_bounds = [(0.0, 0.0, max(0.5, room.width - 3.0), room.height)]
+            zone_counts = [config.n_agents]
+
+        all_pos: list[np.ndarray] = []
+        all_rad: list[float] = []
+        cursor = 0
+        for bounds, count in zip(zone_bounds, zone_counts):
+            if count <= 0:
+                continue
+            r_slice = radii[cursor:cursor + count]
+            cursor += count
+            pts = None
+            if room.spawn_distribution == "poisson":
+                pts = _sample_poisson_zone(rng, bounds, r_slice, walls, room.pillars, all_pos, all_rad)
+            if pts is None:
+                lattice = _valid_zone_lattice(room, p, bounds)
+                if len(lattice) < count:
+                    raise ValueError(f"Spawn zone holds {len(lattice)} agents (requested {count}); enlarge zone or reduce crowd.")
+                chosen = rng.permutation(len(lattice))[:count]
+                pts = lattice[chosen] + rng.uniform(-0.02, 0.02, (count, 2))
+            for pt_i, r_i in zip(pts, r_slice):
+                all_pos.append(pt_i)
+                all_rad.append(float(r_i))
+        positions = np.asarray(all_pos, dtype=float)
+
+    distance, _, _ = segment_distances(positions, walls)
     if np.any(distance < radii[:, None]):
         raise ValueError("An initial body intersects a wall; revise geometry or seed.")
     for pillar in room.pillars:
@@ -103,8 +236,35 @@ class Simulation:
         self.speed_factors = population_rng.uniform(1-config.speed_spread, 1+config.speed_spread, config.n_agents)
         self.start_times = population_rng.uniform(0, config.pre_movement_max, config.n_agents)
         self.time = 0.0
-        self.telemetry = Telemetry(config.n_agents, config.physics.risk_threshold)
+        total_exit_width = sum(e.width for e in config.room.openings)
+        self.telemetry = Telemetry(config.n_agents, config.physics.risk_threshold, total_exit_width=total_exit_width)
         self.arch = ArchTracker()
+        self.last_arch_active = False
+        self.last_arch_members = []
+        self.exit_counts = [0] * len(config.room.openings)
+        # Virtual measurement gates (segment intersections) & ROI areas (Fundamental Diagram)
+        self.gate_crossings: list[list[float]] = [[] for _ in config.room.measurement_lines]
+        self.gate_lengths = [float(np.hypot(ml.x2 - ml.x1, ml.y2 - ml.y1)) for ml in config.room.measurement_lines]
+        if config.room.measurement_areas:
+            self.survey_areas = [
+                (ma.label or f"A{i+1}", float(ma.x), float(ma.y), float(ma.width), float(ma.height))
+                for i, ma in enumerate(config.room.measurement_areas)
+            ]
+        else:
+            e0 = config.room.openings[0]
+            rw, rh = config.room.width, config.room.height
+            box = 2.4
+            if e0.side == "right":
+                ax, ay, aw, ah = max(0.0, rw - box), max(0.0, min(rh - box, e0.center - box / 2)), min(box, rw), min(box, rh)
+            elif e0.side == "left":
+                ax, ay, aw, ah = 0.0, max(0.0, min(rh - box, e0.center - box / 2)), min(box, rw), min(box, rh)
+            elif e0.side == "top":
+                ax, ay, aw, ah = max(0.0, min(rw - box, e0.center - box / 2)), max(0.0, rh - box), min(box, rw), min(box, rh)
+            else:
+                ax, ay, aw, ah = max(0.0, min(rw - box, e0.center - box / 2)), 0.0, min(box, rw), min(box, rh)
+            self.survey_areas = [("AutoROI", ax, ay, aw, ah)]
+        self.last_area_stats: list[dict] = []
+        self.fd_samples: list[dict] = []
         self.frames, self.snapshot = [], {}
         self.next_sample = 0.0
         self.peak_snapshot_pressure = -1.0
@@ -184,10 +344,15 @@ class Simulation:
         pressure = radial_pressure(force.pair_normal, self.radii)
         inclusive = radial_pressure(force.pair_normal, self.radii, force.boundary_normal)
         if self.time + 1e-10 >= self.next_sample:
-            active, members, edges = (False, [], []) if c.room.exits else detect_arch(self.positions, self.velocities, self.radii,
+            active, members, edges = detect_arch(self.positions, self.velocities, self.radii,
                                                  force.compression, c.room)
+            self.last_arch_active = bool(active)
+            self.last_arch_members = [int(self.ids[m]) for m in members] if members else []
             self.arch.update(self.time, active)
-            self.telemetry.sample(self.time, pressure, len(self.ids), active)
+            densities = local_crowd_densities(self.positions, c.room.width, c.room.height)
+            peak_density = float(np.max(densities, initial=0.0))
+            self.telemetry.sample(self.time, pressure, len(self.ids), active, peak_density=peak_density)
+            self._sample_areas(pressure)
             if self.record:
                 self.frames.append(self.frame(pressure))
             self.next_sample += c.sample_interval
@@ -207,8 +372,10 @@ class Simulation:
         if not np.isfinite(position).all() or not np.isfinite(velocity).all():
             raise FloatingPointError("Nonfinite trajectory; decrease the timestep.")
         self.telemetry.observe(pressure, inclusive, force.overlap, dt, clamped)
+        if len(c.room.measurement_lines) and len(self.positions):
+            self._observe_gates(self.positions, position, dt)
         crossed = np.zeros(len(self.ids), dtype=bool)
-        for opening in c.room.openings:
+        for opening_idx, opening in enumerate(c.room.openings):
             axis = 0 if opening.side in ('left', 'right') else 1
             sign = 1 if opening.side in ('right', 'top') else -1
             boundary = (c.room.width if axis == 0 else c.room.height) if sign == 1 else 0
@@ -220,6 +387,7 @@ class Simulation:
                 lateral = self.positions[indices,1-axis]+fraction*(position[indices,1-axis]-self.positions[indices,1-axis])
                 valid = abs(lateral-opening.center) <= opening.width/2
                 crossed[indices[valid]] = True
+                self.exit_counts[opening_idx] += int(np.count_nonzero(valid))
                 self.telemetry.exit_times.extend((self.time+dt*fraction[valid]).tolist())
         keep = ~crossed
         self.positions, self.velocities = position[keep], velocity[keep]
@@ -231,19 +399,85 @@ class Simulation:
         self.time += dt
         self.done = len(self.ids) == 0 or self.time >= c.duration - 1e-10
         if self.done:
+            self.last_arch_active = False
+            self.last_arch_members = []
             self.arch.update(self.time, False)
             # The final recorded state is evaluated at the actual endpoint.
             final = self.forces(self.positions, self.velocities)
             final_pressure = radial_pressure(final.pair_normal, self.radii)
-            self.telemetry.sample(self.time, final_pressure, len(self.ids), False)
+            final_densities = local_crowd_densities(self.positions, c.room.width, c.room.height)
+            self.telemetry.sample(self.time, final_pressure, len(self.ids), False,
+                                  peak_density=float(np.max(final_densities, initial=0.0)))
             if self.record:
                 self.frames.append(self.frame(final_pressure))
+
+    def _observe_gates(self, old_pos, new_pos, dt):
+        """Record exact interpolated crossing times across virtual measurement lines."""
+        for g_idx, ml in enumerate(self.config.room.measurement_lines):
+            cx, cy = ml.x1, ml.y1
+            dx, dy = ml.x2 - ml.x1, ml.y2 - ml.y1
+            vx = new_pos[:, 0] - old_pos[:, 0]
+            vy = new_pos[:, 1] - old_pos[:, 1]
+            denom = vx * dy - vy * dx
+            valid_d = np.abs(denom) > 1e-12
+            if not np.any(valid_d):
+                continue
+            rx = cx - old_pos[:, 0]
+            ry = cy - old_pos[:, 1]
+            t = np.where(valid_d, (rx * dy - ry * dx) / np.where(valid_d, denom, 1.0), -1.0)
+            u = np.where(valid_d, (rx * vy - ry * vx) / np.where(valid_d, denom, 1.0), -1.0)
+            hits = np.flatnonzero(valid_d & (t >= 0.0) & (t < 1.0) & (u >= 0.0) & (u <= 1.0))
+            if len(hits):
+                self.gate_crossings[g_idx].extend((self.time + dt * t[hits]).tolist())
+
+    def _sample_areas(self, pressure):
+        """Measure macroscopic density, mean speed, and specific flow in ROI boxes."""
+        stats = []
+        pos = self.positions
+        vel = self.velocities
+        speeds = np.linalg.norm(vel, axis=1) if len(vel) else np.zeros(0)
+        for label, ax, ay, aw, ah in self.survey_areas:
+            area = max(aw * ah, 1e-9)
+            if len(pos):
+                inside = (pos[:, 0] >= ax) & (pos[:, 0] <= ax + aw) & (pos[:, 1] >= ay) & (pos[:, 1] <= ay + ah)
+                cnt = int(np.count_nonzero(inside))
+            else:
+                inside = np.zeros(0, dtype=bool)
+                cnt = 0
+            rho = cnt / area
+            mean_v = float(np.mean(speeds[inside])) if cnt > 0 else 0.0
+            mean_p = float(np.mean(pressure[inside])) if cnt > 0 else 0.0
+            j_s = float(rho * mean_v)
+            stats.append(dict(label=label, x=ax, y=ay, width=aw, height=ah,
+                              count=cnt, density=rho, mean_speed=mean_v,
+                              specific_flow=j_s, mean_pressure=mean_p))
+        self.last_area_stats = stats
+        if stats and stats[0]["count"] > 0:
+            s0 = stats[0]
+            self.fd_samples.append(dict(time=float(self.time), density=float(s0["density"]),
+                                        speed=float(s0["mean_speed"]), flow=float(s0["specific_flow"])))
+            if len(self.fd_samples) > 400:
+                self.fd_samples = self.fd_samples[-400:]
+
+    def gate_metrics(self, window=2.0):
+        """Return live counts, rolling flow (ped/s), and specific flow (ped/(m·s))."""
+        from src.analytics.telemetry import rolling_flow
+        out = []
+        for idx, ml in enumerate(self.config.room.measurement_lines):
+            times = self.gate_crossings[idx]
+            length = max(self.gate_lengths[idx], 1e-6)
+            flow = rolling_flow(times, self.time, window=window)
+            out.append(dict(label=ml.label or f"G{idx+1}", x1=ml.x1, y1=ml.y1, x2=ml.x2, y2=ml.y2,
+                            length=length, count=len(times), flow=flow, specific_flow=flow / length))
+        return out
 
     def result(self):
         r"""Collect current measurements and explicitly describe arch heuristics."""
         metrics = self.telemetry.summary(self.time)
         metrics.update(arch_duration=self.arch.duration, longest_arch=self.arch.longest,
-                       arch_episodes=self.arch.episodes)
+                       arch_episodes=self.arch.episodes, exit_counts=list(self.exit_counts),
+                       gate_summary=self.gate_metrics(), area_summary=list(self.last_area_stats),
+                       fd_samples=list(self.fd_samples[-200:]))
         return SimulationResult(self.config.to_dict(), metrics, self.telemetry.rows,
                                 sorted(self.telemetry.exit_times), self.frames, self.snapshot)
 

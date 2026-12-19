@@ -15,12 +15,12 @@ using reproducible Python simulations.
 
 | Workspace | Purpose |
 | --- | --- |
-| Simulation | Run the HFV engine and inspect flow, exits, loads and numerical diagnostics. |
-| Scenario | Draw walls, pillars, exits and spawn areas; edit dimensions and apply a draft. |
-| Analysis | Replay received frames, view spatial layers and capture A/B runs. |
-| Experiments | Compare common-seed scenarios; run sweeps, sensitivity and design searches. |
-| Evidence | Examine HERMES comparisons and calibrate against imported observations. |
-| Building | Explore a separate network with capacities, stairs and visibility schedules. |
+| Model & Sim | Full-window 3-pane CAE workbench (Model Explorer tree, 2D Plan & orbitable **2.5D Isometric 3D** viewport with anatomical two-tone avatars & animated gait, **Voronoi+DEM** polygons, vertical colorbar, dense two-column property sheet, live **Fundamental Diagram** vs Weidmann 1993). |
+| CAD Topology | Interactive CAD editor with multi-zone **Poisson blue-noise** & lattice spawning, live initial-agent preview, virtual **Measurement Gates** & **ROI Areas**, Dijkstra route-field validation, and **AutoCAD R12 `.DXF` / `.SVG`** export. |
+| Post-Processor | Frame replay scrubber, trajectory & velocity layers, agent inspector sparklines and synchronized A/B frame comparison. |
+| Parametric Studies | Common-seed A/B & sweeps, form-based Sobol sensitivity, SciPy Differential Evolution & Pareto search, Monte Carlo precision stopping and CSV/MD/JSON exports. |
+| HERMES Validation | Dual-protocol HERMES empirical validation (causal past-only local forecast + macroscopic Q(b) flow scaling) and RMET speed calibration with parity plot. |
+| Network Solver | Visual multi-floor schematic network editor with structured node/link/population/visibility tables and evacuation curves. |
 
 Use the collapsible sidebar, inspector tabs and tool finder (Ctrl+K) to navigate.
 Product text and documentation are in English.
@@ -52,12 +52,12 @@ is required. Installation includes `uvicorn[standard]` for WebSocket support.
 
 ## Your first experiment
 
-1. In **Simulation**, adjust Desired speed and Crowd size, then press **Start**.
-2. Press **Pause** to inspect the state. Run, Population and Model tabs contain settings.
-3. In **Scenario**, edit a draft. Click twice for walls/spawn regions; the size field sets pillar radius or exit width. **Apply scenario** validates and resets.
-4. Open **Analysis** for replay and spatial layers. Capture A before resetting for an A/B replay.
-5. In **Experiments**, save settings as A and B, choose distinct seeds and run. Use the same observation horizon for both candidates.
-6. Open **Results & archive** and export results. Completed studies persist in `outputs/studies`.
+1. In **Model & Sim**, choose a scenario preset or adjust Desired speed and Crowd size in **Properties**, then press **Run**.
+2. Press **Pause** (or Space) to inspect the state; click any pedestrian to inspect its kinematics in **Properties → Entity**.
+3. Open **CAD Topology** to edit a draft. Click twice for walls, gates, ROI areas or spawn zones; press **Preview Agents** and **Validate Routes**, then **Apply → Solver**.
+4. Open **Post-Processor** for the single-run replay viewport, overlay toggles and synchronized A/B frame comparison. Capture A before resetting for an A/B comparison.
+5. In **Parametric Studies**, save settings as A and B (or choose a factor sweep, Sobol sensitivity, Differential Evolution or Monte Carlo), use distinct seeds and identical horizons.
+6. Open **Results & Archive** to inspect plots and export CSV, Markdown or JSON. Completed studies persist in `outputs/studies`.
 
 ![Scenario editor and exact geometry controls](docs/images/scenario.jpg)
 
@@ -67,17 +67,11 @@ agents, a 1.2 m exit, a 0.0015 s timestep and a 120 s horizon.
 
 ## Scientific scope
 
-This is an **exploratory research tool**. HFV provides social, elastic and frictional
-forces, with two integrators and seeded population variation. Explicit exits and
-interior walls enable clearance-aware grid routing. Groups and queue-based exit
-choice are experimental heuristics; Building is a separate capacity model.
+This is an **exploratory research tool**. The 2-D engine implements HFV social, elastic and frictional forces plus optional Johansson–Helbing–Shukla (2007) forward-weighted anisotropic social vision (`anisotropy_lambda` in `[0, 1]`, default `1.0` for isotropic HFV), two integrators, seeded population variation, clearance-aware grid routing, and generalized four-wall contact-arch detection.
 
-The HERMES local forecast evaluation performs worse than constant velocity and
-uses centered initial velocities containing future frames. It is retrospective.
-Full evacuation and contact loads lack independent empirical validation. The
-1,600 N/m load reference is not a validated injury threshold.
+Telemetry adds SFPE-aligned metrics (`t50`, `t90`, `t95`, `specific_flow_rate` in `ped/(m·s)`, boundary-clipped local kernel density in `ped/m²`, Fruin Level of Service `A–F`, and per-exit crossing counts). Full evacuation and contact loads still lack independent empirical validation; the 1,600 N/m load reference is not a validated injury threshold.
 
-Read [model limitations](docs/MODEL_STATUS.md) and [empirical findings](docs/EMPIRICAL_FINDINGS.md).
+The HERMES benchmark includes both a strictly causal past-only local forecast evaluation (0.25 s backward velocity, active discharge q10–q90) and a macroscopic steady-state Q(b) flow scaling comparison across widths 2.4–5.0 m alongside the legacy retrospective evaluation. Read [model limitations](docs/MODEL_STATUS.md) and [empirical findings](docs/EMPIRICAL_FINDINGS.md).
 
 ![Experimental evidence and transparent evaluation limitations](docs/images/evidence.jpg)
 

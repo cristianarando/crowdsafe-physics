@@ -31,8 +31,12 @@ agents without a reachable grid path are rejected. Narrow passages may be
 rejected conservatively. Physical contact can still impede progress after
 initialization; reachability is not a guarantee of evacuation.
 
-The single-door arch detector is disabled for any explicit-exit geometry,
-including one explicitly configured opening;
-its zero values must not be interpreted as measured absence of arches. The
-WebSocket exposes arch_supported=false in that case. Benchmarks archived before
-these steering revisions must be rerun before making numerical comparisons.
+The **CAD Topology** workspace (v0.3) supports multiple `spawn_zones`,
+selectable `poisson` blue-noise or `lattice` initial placement (previewed live
+via **Preview Agents** / `POST /api/preview-spawn`), virtual **Measurement
+Gates** (`measurement_lines`) for interpolated crossing counts and flux, **ROI
+Measurement Areas** (`measurement_areas`) feeding the live Fundamental Diagram,
+Dijkstra route-field previews (**Validate Routes**), and **AutoCAD R12 `.DXF` /
+vector `.SVG`** export (`POST /api/export-cad`). Generalized jamb-to-jamb
+arch-candidate detection operates on all explicit exit openings (`left`,
+`right`, `top`, `bottom`).

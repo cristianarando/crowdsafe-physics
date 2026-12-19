@@ -1,52 +1,633 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="graphite">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CrowdSafe · Evacuation laboratory</title>
-<style>
-:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#071019;color:#edf6ff;--panel:#0d1a26;--line:#203548;--muted:#8ba3b8;--cyan:#4de0cb;--amber:#f4c95d;--red:#ff6376}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% -10%,#123348 0,transparent 35%),#071019}.shell{max-width:1540px;margin:auto;padding:28px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:22px}.brand{display:flex;gap:14px;align-items:center}.mark{display:grid;place-items:center;width:46px;height:46px;border:1px solid #2a5060;border-radius:13px;background:linear-gradient(145deg,#173747,#0e202d);color:var(--cyan);font-weight:900;font-size:20px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:2.2px;font-weight:700}h1{font-size:30px;margin:5px 0 2px;letter-spacing:-.7px}p{color:var(--muted);line-height:1.55}.status{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:#0b1823;border-radius:999px;padding:9px 14px;font-size:12px;color:#b9cad8}.dot{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 12px currentColor}.status.online .dot{background:var(--cyan)}.status.offline .dot{background:var(--red)}main{display:grid;grid-template-columns:minmax(520px,1.35fr) minmax(360px,.65fr);gap:18px}.panel{background:linear-gradient(155deg,rgba(17,33,47,.98),rgba(10,23,34,.98));border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.22)}.stage{padding:16px}.stage-head,.section-head{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:2px 4px 13px}.stage-title,.section-title{font-size:13px;font-weight:750;letter-spacing:.5px}.simulation-state{font-size:11px;color:var(--muted);background:#07121c;padding:6px 10px;border-radius:999px}.canvas-shell{position:relative;border:1px solid #1a3042;border-radius:13px;overflow:hidden;background:linear-gradient(rgba(26,49,66,.2) 1px,transparent 1px),linear-gradient(90deg,rgba(26,49,66,.2) 1px,transparent 1px),#08131e;background-size:44px 44px}#room{width:100%;height:auto;display:block;aspect-ratio:1/1}.stage-footer{display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;margin-top:13px}.gradient{height:7px;background:linear-gradient(90deg,#43d8bd 0%,#f1c84c 26.667%,#ff4c60 100%);border-radius:5px}.legend{display:flex;justify-content:space-between;font-size:11px;color:#91a8bb;margin-top:7px}.model-note{font-size:11px;color:#718da4;max-width:260px;text-align:right}.side{display:flex;flex-direction:column;gap:18px}.controls{padding:18px}.buttons{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px}button{cursor:pointer;border:1px solid #355068;border-radius:10px;background:#172b3c;color:#eaf4fc;padding:11px 13px;font-weight:700;transition:.18s transform,.18s background,.18s opacity}button:hover:not(:disabled){transform:translateY(-1px);background:#1d3549}button.primary{background:var(--cyan);border-color:var(--cyan);color:#06201d}button:disabled{cursor:not-allowed;opacity:.38}.control-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.field{margin-top:18px}.field.wide{grid-column:1/-1}label{display:block;font-size:12px;color:#a9bdcd;margin-bottom:8px}label output{float:right;color:#f0f7fc;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--cyan)}.toggle{display:flex;align-items:center;gap:10px;line-height:1.4;padding:12px;border:1px solid #253a4c;border-radius:10px;background:#0a1722}.toggle input{accent-color:var(--cyan);width:17px;height:17px}.toggle span{font-size:12px;color:#c5d4df}.helper{font-size:11px;color:#7891a5;margin:10px 2px 0}.results{padding:18px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.metric{padding:12px;background:#091621;border:1px solid #172c3e;border-radius:11px;min-width:0}.metric span{display:block;font-size:9px;letter-spacing:.7px;color:#7f99ae;white-space:nowrap}.metric strong{display:block;font-size:19px;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap}.metric.risk strong{font-size:14px;padding-top:3px;color:var(--cyan)}.progress-wrap{margin:14px 0 4px}.progress-label{display:flex;justify-content:space-between;font-size:10px;color:#7893a8;margin-bottom:6px}.progress{height:6px;background:#07131d;border-radius:5px;overflow:hidden}.progress div{height:100%;width:0;background:linear-gradient(90deg,#35c6b4,var(--cyan));transition:width .25s}.charts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px}.chart-card{background:#091621;border:1px solid #172c3e;border-radius:11px;padding:10px}.chart-label{font-size:10px;color:#8199ad}.chart{width:100%;height:90px;display:block;margin-top:5px}#error{color:#ff91a0;white-space:pre-wrap;font-size:11px;min-height:0;margin-top:10px}.method{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.method div{font-size:10px;color:#6f899d}.method strong{display:block;color:#aac0d0;font-size:11px;margin-bottom:3px}footer{font-size:11px;color:#688399;margin-top:15px;text-align:center}@media(max-width:1040px){main{grid-template-columns:1fr}.side{display:grid;grid-template-columns:1fr 1fr}.stage-footer{grid-template-columns:1fr}.model-note{text-align:left;max-width:none}}@media(max-width:720px){.shell{padding:14px}header{align-items:flex-start}.status{padding:9px}.status-text{display:none}main{display:block}.side{display:flex;margin-top:14px}.metrics{grid-template-columns:1fr 1fr}.charts{grid-template-columns:1fr}.control-grid{display:block}.model-note{display:none}}
-</style>
+<link rel="stylesheet" href="/studio.css">
 </head>
-<body>
-<div class="shell">
-<header><div class="brand"><div class="mark">CS</div><div><div class="eyebrow">COMPUTATIONAL CROWD DYNAMICS</div><h1>CrowdSafe Physics Lab</h1><p style="margin:0">Explore bottlenecks, contact forces, and evacuation safety.</p></div></div><div class="status" id="connection"><span class="dot"></span><span class="status-text">Connecting to the engine…</span></div></header>
-<main>
-<section class="panel stage"><div class="stage-head"><span class="stage-title">LIVE SIMULATION</span><span class="simulation-state" id="run-state">Waiting for connection</span></div><div class="canvas-shell"><canvas id="room" width="900" height="900" aria-label="Room and pedestrians colored by radial pressure"></canvas></div><div class="stage-footer"><div><div class="gradient"></div><div class="legend"><span>0 N/m · low</span><span>1,600 · threshold</span><span>≥ 6,000 · high</span></div></div><div class="model-note">Color represents normal force per circumference. It is not a clinical prediction.</div></div></section>
-<div class="side">
-<section class="panel controls"><div class="section-head"><span class="section-title">SCENARIO CONFIGURATION</span></div><div class="buttons"><button id="play" class="primary" disabled>▶ Start</button><button id="pause" disabled>Ⅱ Pause</button><button id="reset" disabled>↻ Reset</button></div><div class="control-grid"><div class="field"><label for="speed">Desired speed <output id="speed-value">5.0 m/s</output></label><input id="speed" type="range" min="0.5" max="7" step="0.1" value="5"></div><div class="field"><label for="crowd">Crowd size <output id="crowd-value">40 people</output></label><input id="crowd" type="range" min="5" max="60" step="1" value="40"></div><div class="field wide"><label for="exit">Exit width <output id="exit-value">1.2 m</output></label><input id="exit" type="range" min="0.8" max="2.5" step="0.1" value="1.2"></div><div class="field wide"><label class="toggle"><input type="checkbox" id="pillar"><span>Enable asymmetric safety-pillar experiment</span></label></div></div><p class="helper" id="design">Geometry changes reset the run; speed updates live.</p><div id="error" role="alert"></div></section>
-<section class="panel results"><div class="section-head"><span class="section-title">MODEL TELEMETRY</span><span class="simulation-state">Δt 1.5 ms</span></div><div class="metrics"><div class="metric"><span>TIME</span><strong id="time">0.00 s</strong></div><div class="metric"><span>EVACUATED</span><strong id="evacuated">0 / 40</strong></div><div class="metric"><span>REMAINING</span><strong id="remaining">40</strong></div><div class="metric"><span>PEAK PRESSURE</span><strong id="pressure">0 N/m</strong></div><div class="metric"><span>2 S FLOW</span><strong id="flow">0.00 /s</strong></div><div class="metric risk"><span>CURRENT LEVEL</span><strong id="risk">LOW</strong></div></div><div class="progress-wrap"><div class="progress-label"><span>Evacuation progress</span><span id="progress-value">0%</span></div><div class="progress"><div id="progress-bar"></div></div></div><div class="charts"><div class="chart-card"><div class="chart-label">Peak radial pressure · N/m</div><canvas class="chart" id="pressure-chart" width="500" height="180"></canvas></div><div class="chart-card"><div class="chart-label">Exit flow · pedestrians/s</div><canvas class="chart" id="flow-chart" width="500" height="180"></canvas></div></div><div class="method"><div><strong>Engine</strong>HFV 2000</div><div><strong>Integration</strong>Semi-implicit Euler</div><div><strong>Units</strong>SI system</div></div></section>
+<body data-workspace="simulation">
+<div class="cae-app">
+  <!-- Row 1: Menu & Workspace Mode Strip (32px) -->
+  <header class="cae-menubar">
+    <div class="cae-menubar-left">
+      <div class="cae-brand" title="CrowdSafe-Physics Pedestrian Dynamics Workbench">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5h16v14H4zM9 12h6M12 9v6"/></svg>
+        <span>CrowdSafe</span><em>v0.3</em>
+      </div>
+      <nav class="cae-mode-tabs" aria-label="Workbench modes">
+        <a class="mode-tab" href="#simulation" data-view="simulation" aria-current="page">Model &amp; Sim</a>
+        <a class="mode-tab" href="#scenario" data-view="scenario">CAD Topology</a>
+        <a class="mode-tab" href="#analysis" data-view="analysis">Post-Processor</a>
+        <a class="mode-tab" href="#experiments" data-view="experiments">Parametric Studies</a>
+        <a class="mode-tab" href="#evidence" data-view="evidence">HERMES Validation</a>
+        <a class="mode-tab" href="#building" data-view="building">Network Solver</a>
+      </nav>
+    </div>
+    <div class="cae-menubar-right">
+      <select id="header-preset" aria-label="Load scenario preset" title="Quick-load curated scenario">
+        <option value="">Scenario preset…</option>
+      </select>
+      <button type="button" id="theme-toggle" title="Toggle Graphite Dark / Paper Light theme">Paper</button>
+      <button type="button" id="finder-button" title="Command finder (Ctrl+K)">Cmd</button>
+      <div class="cae-conn" id="connection" role="status"><span class="dot"></span><span class="status-text">Init…</span></div>
+    </div>
+  </header>
+
+  <!-- Row 2: Contextual Engineering Toolbar (34px) -->
+  <div class="cae-toolbar" role="toolbar" aria-label="Solver and visualization toolbar">
+    <div class="tb-group">
+      <button type="button" class="tb-btn" id="toggle-tree" title="Toggle Model Tree dock">Tree</button>
+      <button type="button" class="tb-btn" id="toggle-bottom" title="Toggle Post-Processor dock">Plots</button>
+      <button type="button" class="tb-btn" id="toggle-props" title="Toggle Properties dock">Props</button>
+    </div>
+    <div class="tb-group" aria-label="Solver transport">
+      <button type="button" id="play" class="primary" disabled title="Run solver (Space)">&#9654; Run</button>
+      <button type="button" id="pause" disabled title="Pause solver (Space)">&#10074;&#10074;</button>
+      <button type="button" id="step-btn" disabled title="Step 20Δt">&#9197;</button>
+      <button type="button" id="reset" disabled title="Reset simulation">&#8635;</button>
+      <select id="sim-speed" class="tb-select tb-speed" aria-label="Playback multiplier">
+        <option value="5">0.25×</option>
+        <option value="10">0.5×</option>
+        <option value="20" selected>1×</option>
+        <option value="40">2×</option>
+        <option value="80">4×</option>
+      </select>
+      <button type="button" id="random-seed-btn" disabled title="Randomize seed &amp; reset">Seed</button>
+    </div>
+    <div class="tb-group" aria-label="Projection and avatar mode">
+      <button type="button" id="proj-2d" class="tb-btn active" title="2D Architectural Plan View">2D Plan</button>
+      <button type="button" id="proj-iso" class="tb-btn" title="2.5D Isometric 3D Extruded View (Alt+Drag to orbit)">2.5D Iso</button>
+      <select id="render-style" class="tb-select" aria-label="Agent representation">
+        <option value="anatomical" selected>Anatomical</option>
+        <option value="voronoi_dem">Voronoi+DEM</option>
+        <option value="dem">DEM Discs</option>
+        <option value="minimal">Minimal</option>
+      </select>
+      <select id="color-metric" class="tb-select" aria-label="Scalar coloring field">
+        <option value="load" selected>Load P (N/m)</option>
+        <option value="speed">Speed |v|/v₀</option>
+        <option value="voronoi">Voronoi ρ (ped/m²)</option>
+        <option value="exit">Exit / Group</option>
+      </select>
+    </div>
+    <div class="tb-group" aria-label="Overlay layers">
+      <label class="tb-check"><input type="checkbox" id="layer-forces" checked><span>Contacts</span></label>
+      <label class="tb-check"><input type="checkbox" id="layer-voronoi"><span>Voronoi</span></label>
+      <label class="tb-check"><input type="checkbox" id="layer-density"><span>Heatmap</span></label>
+      <label class="tb-check"><input type="checkbox" id="layer-velocity"><span>Vectors</span></label>
+      <label class="tb-check"><input type="checkbox" id="layer-paths"><span>Trails</span></label>
+      <label class="tb-check"><input type="checkbox" id="layer-gates" checked><span>Gates</span></label>
+    </div>
+    <div class="tb-group">
+      <button type="button" class="tb-btn" id="zoom-out" title="Zoom out">−</button>
+      <button type="button" class="tb-btn" id="zoom-fit" title="Reset camera fit">Fit</button>
+      <button type="button" class="tb-btn" id="zoom-in" title="Zoom in">+</button>
+    </div>
+    <div class="tb-spacer"></div>
+    <div class="tb-group">
+      <button type="button" class="tb-btn" id="export-png" title="Export raster PNG">PNG</button>
+      <button type="button" class="tb-btn" id="export-svg-btn" title="Export vector SVG">SVG</button>
+      <button type="button" class="tb-btn" id="export-dxf-btn" title="Export AutoCAD R12 DXF">DXF</button>
+      <button type="button" class="tb-btn" id="export-csv-btn" title="Export telemetry CSV">CSV</button>
+      <button type="button" class="tb-btn" id="export-run" title="Export JSON snapshot">JSON</button>
+    </div>
+  </div>
+
+  <!-- Row 3: Main Workbench Area -->
+  <main class="cae-main" id="cae-main">
+    <!-- ========== SIMULATION WORKBENCH (3-Pane CAE Split) ========== -->
+    <section class="studio-view" id="view-simulation" data-workspace="simulation" aria-label="Model and Simulation">
+      <div class="workbench-split" id="workbench-split">
+        <!-- Left Dock: Hierarchical Scene & Model Tree -->
+        <aside class="dock-pane dock-left" id="model-tree-pane" aria-label="Model Explorer">
+          <div class="dock-header"><span>Model Explorer</span><button type="button" class="hdr-btn" id="btn-edit-cad" title="Open CAD Topology">✎</button></div>
+          <div class="dock-scroll" id="model-tree-list">
+            <div class="tree-list" id="tree-root"></div>
+          </div>
+          <div class="tree-kpis">
+            <div class="mini-stat"><span>Time (s)</span><strong id="m-time">0.00</strong></div>
+            <div class="mini-stat"><span>Evacuated</span><strong id="m-evacuated">0/40</strong></div>
+            <div class="mini-stat"><span>Peak P (N/m)</span><strong id="m-pressure">0</strong></div>
+            <div class="mini-stat"><span>Flow (/s)</span><strong id="m-flow">0.00</strong></div>
+            <div class="mini-stat"><span>T50 / T90</span><strong id="m-t50">—/—</strong></div>
+            <div class="mini-stat"><span>Fruin LoS</span><strong id="m-los" class="los-A">A</strong></div>
+            <div class="mini-stat"><span>ρ_vor (/m²)</span><strong id="m-density">0.00</strong></div>
+            <div class="mini-stat"><span>Arch State</span><strong id="m-arch">CLR</strong></div>
+          </div>
+        </aside>
+
+        <!-- Center Dock: Full-Bleed Viewport + Tabbed Post-Processor -->
+        <div class="center-column">
+          <div class="viewport-wrap" id="viewport-wrap">
+            <canvas id="room" width="1280" height="720" aria-label="CAD simulation viewport with biomechanical agents"></canvas>
+            <div class="vp-overlay-top-left">
+              <span class="vp-chip" id="run-state">Connecting</span>
+              <span class="vp-chip" id="proj-readout">2D PLAN</span>
+              <span class="vp-chip alert" id="arch-badge" hidden>ARCH LOCK</span>
+            </div>
+            <div class="vp-colorbar"><canvas id="colorbar-canvas" width="64" height="240"></canvas></div>
+            <div class="vp-overlay-bottom-right">
+              <span class="vp-chip" id="cursor-coords">X:— Y:— m</span>
+              <span class="vp-chip" id="zoom-readout">100%</span>
+            </div>
+          </div>
+
+          <section class="bottom-dock" id="bottom-dock" aria-label="Post-Processor">
+            <div class="bottom-tabs" role="tablist" aria-label="Post-Processor tabs">
+              <button type="button" role="tab" data-ns="bottom" data-key="plots" aria-selected="true">Transient Plots</button>
+              <button type="button" role="tab" data-ns="bottom" data-key="fd" aria-selected="false">Fundamental Diagram (ρ–v, ρ–J)</button>
+              <button type="button" role="tab" data-ns="bottom" data-key="gates" aria-selected="false">Exits &amp; Gates</button>
+              <button type="button" role="tab" data-ns="bottom" data-key="log" aria-selected="false">Solver Log</button>
+              <span class="spacer"></span>
+              <span id="dt-badge" style="font-family:var(--mono);font-size:9.5px;color:var(--muted);padding-right:6px;">Δt 1.50 ms · euler</span>
+            </div>
+            <div class="bottom-body" id="bottom-dock-body">
+              <div class="studio-tabpanel" data-ns="bottom" data-key="plots" style="height:100%">
+                <div class="plots-3">
+                  <div class="plot-box">
+                    <div class="plot-title"><span>Radial Load P (N/m)</span><span class="lg"><i style="background:#ef4444"></i>Peak <i style="background:#f59e0b"></i>Mean</span></div>
+                    <canvas id="pressure-chart" width="420" height="130"></canvas>
+                  </div>
+                  <div class="plot-box">
+                    <div class="plot-title"><span>Discharge Flow Q (ped/s)</span><span class="lg"><i style="background:#10b981"></i>2s <i style="background:#3b82f6"></i>Mean</span></div>
+                    <canvas id="flow-chart" width="420" height="130"></canvas>
+                  </div>
+                  <div class="plot-box">
+                    <div class="plot-title"><span>Survival S(t) (%)</span><span class="lg"><i style="background:#a78bfa"></i>Rem. <i style="background:#64748b"></i>10%</span></div>
+                    <canvas id="survival-chart" width="420" height="130"></canvas>
+                  </div>
+                </div>
+              </div>
+              <div class="studio-tabpanel" data-ns="bottom" data-key="fd" style="height:100%" hidden>
+                <div class="plots-2">
+                  <div class="plot-box">
+                    <div class="plot-title"><span>Speed–Density v(ρ) [m/s vs ped/m²]</span><span class="lg"><i style="background:#3b82f6"></i>Sim ROI <i style="background:#f59e0b"></i>Weidmann 1993</span></div>
+                    <canvas id="fd-speed-chart" width="480" height="130"></canvas>
+                  </div>
+                  <div class="plot-box">
+                    <div class="plot-title"><span>Specific Flow–Density Jₛ(ρ) [ped/(m·s)]</span><span class="lg"><i style="background:#10b981"></i>Sim ROI <i style="background:#f59e0b"></i>Weidmann 1993</span></div>
+                    <canvas id="fd-flow-chart" width="480" height="130"></canvas>
+                  </div>
+                </div>
+              </div>
+              <div class="studio-tabpanel" data-ns="bottom" data-key="gates" style="height:100%;overflow:auto;" hidden>
+                <div id="gates-table-wrap">No exits or gates sampled yet.</div>
+              </div>
+              <div class="studio-tabpanel" data-ns="bottom" data-key="log" style="height:100%;overflow:auto;" hidden>
+                <pre id="run-report" class="diag-pre">Waiting for solver telemetry…</pre>
+                <div id="error" style="color:var(--red);font-family:var(--mono);font-size:10px;padding:4px 8px;" role="alert"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Dock: Dense Two-Column CAE Property Sheet -->
+        <aside class="dock-pane dock-right" id="studio-inspector" aria-label="Properties Inspector">
+          <div class="dock-header"><span>Properties</span><button type="button" class="hdr-btn" id="close-inspector" title="Collapse">×</button></div>
+          <div class="prop-tabs" role="tablist">
+            <button type="button" role="tab" data-ns="inspector" data-key="solver" aria-selected="true">Solver</button>
+            <button type="button" role="tab" data-ns="inspector" data-key="physics" aria-selected="false">Constitutive</button>
+            <button type="button" role="tab" data-ns="inspector" data-key="inspect" aria-selected="false">Entity</button>
+          </div>
+          <div class="dock-scroll">
+            <!-- Solver & Spawn -->
+            <div class="studio-tabpanel" data-ns="inspector" data-key="solver">
+              <details class="prop-section" open>
+                <summary>Run &amp; Integrator</summary>
+                <table class="prop-grid">
+                  <tr><td class="p-lbl">Desired speed v₀</td><td class="p-val"><input id="speed" type="number" min="0.5" max="7" step="0.1" value="5.0"></td><td class="p-unit">m/s</td></tr>
+                  <tr><td class="p-lbl">Crowd size N</td><td class="p-val"><input id="crowd" type="number" min="1" max="300" step="1" value="40"></td><td class="p-unit">ped</td></tr>
+                  <tr><td class="p-lbl">Basic exit width</td><td class="p-val"><input id="exit" type="number" min="0.4" max="6" step="0.1" value="1.2"></td><td class="p-unit">m</td></tr>
+                  <tr><td class="p-lbl">Basic pillar</td><td class="p-val" style="text-align:right"><input id="pillar" type="checkbox"></td><td class="p-unit">bool</td></tr>
+                  <tr><td class="p-lbl">RNG seed</td><td class="p-val"><input id="seed" type="number" min="0" value="7"></td><td class="p-unit">int</td></tr>
+                  <tr><td class="p-lbl">Horizon T</td><td class="p-val"><input id="duration" type="number" min="1" max="600" value="120"></td><td class="p-unit">s</td></tr>
+                  <tr><td class="p-lbl">Timestep Δt</td><td class="p-val"><input id="dt" type="number" min="0.0002" max="0.003" step="0.0001" value="0.0015"></td><td class="p-unit">s</td></tr>
+                  <tr><td class="p-lbl">Integrator</td><td class="p-val"><select id="method"><option value="euler">euler</option><option value="verlet">verlet</option></select></td><td class="p-unit">—</td></tr>
+                </table>
+              </details>
+              <details class="prop-section" open>
+                <summary>Positioning &amp; Population</summary>
+                <table class="prop-grid">
+                  <tr><td class="p-lbl">Distribution</td><td class="p-val"><select id="spawn-dist"><option value="lattice">lattice</option><option value="poisson">poisson</option></select></td><td class="p-unit">—</td></tr>
+                  <tr><td class="p-lbl">Speed spread ±</td><td class="p-val"><input id="speed-spread" type="number" min="0" max="0.9" step="0.05" value="0"></td><td class="p-unit">rel</td></tr>
+                  <tr><td class="p-lbl">Pre-movement max</td><td class="p-val"><input id="start-delay" type="number" min="0" max="300" step="1" value="0"></td><td class="p-unit">s</td></tr>
+                  <tr><td class="p-lbl">Mean radius r</td><td class="p-val"><input id="body-radius" type="number" min="0.15" max="0.5" step="0.01" value="0.30"></td><td class="p-unit">m</td></tr>
+                  <tr><td class="p-lbl">Radius spread ±</td><td class="p-val"><input id="radius-spread" type="number" min="0" max="0.1" step="0.01" value="0.02"></td><td class="p-unit">m</td></tr>
+                  <tr><td class="p-lbl">Group size</td><td class="p-val"><input id="group-size" type="number" min="1" max="20" value="1"></td><td class="p-unit">ped</td></tr>
+                  <tr><td class="p-lbl">Cohesion</td><td class="p-val"><input id="cohesion" type="number" min="0" max="160" step="5" value="0"></td><td class="p-unit">N/m</td></tr>
+                  <tr><td class="p-lbl">Queue penalty</td><td class="p-val"><input id="queue-weight" type="number" min="0" max="10" step="0.1" value="0"></td><td class="p-unit">m²/p</td></tr>
+                </table>
+              </details>
+              <div class="prop-actions">
+                <button type="button" id="apply-run" class="primary">Apply &amp; Reset</button>
+                <button type="button" id="default-room">Reset 8×8 m</button>
+                <button type="button" id="export-scenario">Save JSON</button>
+                <label class="file-btn">Open JSON<input id="import-scenario" type="file" accept=".json,application/json"></label>
+              </div>
+              <p class="prop-note" id="population-status">—</p>
+              <p id="workspace-error" class="prop-note" style="color:var(--red);" role="alert"></p>
+            </div>
+
+            <!-- Constitutive Law -->
+            <div class="studio-tabpanel" data-ns="inspector" data-key="physics" hidden>
+              <details class="prop-section" open>
+                <summary>Force Law Parameters</summary>
+                <table class="prop-grid">
+                  <tr><td class="p-lbl">Regime preset</td><td class="p-val" colspan="2"><select id="physics-preset"><option value="">Custom</option></select></td></tr>
+                  <tr><td class="p-lbl">Contact model</td><td class="p-val" colspan="2"><select id="movement-model"><option value="hfv">hfv (elastic+friction)</option><option value="social">social only</option></select></td></tr>
+                  <tr><td class="p-lbl">Repulsion A</td><td class="p-val"><input id="phys-A" type="number" min="0" max="10000" step="50" value="2000"></td><td class="p-unit">N</td></tr>
+                  <tr><td class="p-lbl">Range B</td><td class="p-val"><input id="phys-B" type="number" min="0.02" max="1" step="0.01" value="0.08"></td><td class="p-unit">m</td></tr>
+                  <tr><td class="p-lbl">Relaxation τ</td><td class="p-val"><input id="phys-tau" type="number" min="0.1" max="3" step="0.05" value="0.5"></td><td class="p-unit">s</td></tr>
+                  <tr><td class="p-lbl">Anisotropy λ</td><td class="p-val"><input id="phys-lambda" type="number" min="0" max="1" step="0.05" value="1.0"></td><td class="p-unit">0–1</td></tr>
+                  <tr><td class="p-lbl">Stiffness k</td><td class="p-val"><input id="phys-k" type="number" min="0" max="500000" step="5000" value="120000"></td><td class="p-unit">N/m</td></tr>
+                  <tr><td class="p-lbl">Friction κ</td><td class="p-val"><input id="phys-kappa" type="number" min="0" max="500000" step="10000" value="240000"></td><td class="p-unit">kg/m·s</td></tr>
+                  <tr><td class="p-lbl">Body mass m</td><td class="p-val"><input id="phys-mass" type="number" min="30" max="150" step="1" value="80"></td><td class="p-unit">kg</td></tr>
+                  <tr><td class="p-lbl">Load ref.</td><td class="p-val"><input id="phys-risk" type="number" min="100" max="10000" step="100" value="1600"></td><td class="p-unit">N/m</td></tr>
+                </table>
+              </details>
+              <div class="prop-actions"><button type="button" id="apply-behavior" class="primary">Apply Physics</button></div>
+              <p class="prop-note">λ=1.0 isotropic HFV (2000); λ&lt;1.0 forward-weighted vision (Johansson et al. 2007). Contact load ref. is non-clinical.</p>
+            </div>
+
+            <!-- Selected Agent / Entity -->
+            <div class="studio-tabpanel" data-ns="inspector" data-key="inspect" hidden>
+              <details class="prop-section" open>
+                <summary>Agent Telemetry Probe</summary>
+                <table class="prop-grid">
+                  <tr><td class="p-lbl">Agent ID</td><td class="p-val" colspan="2"><select id="agent-probe"><option value="">Click agent…</option></select></td></tr>
+                </table>
+                <div id="agent-info"></div>
+                <div class="mini-spark" id="agent-spark-wrap" hidden>
+                  <div class="plot-title"><span>Load (red) / Speed (cyan)</span></div>
+                  <canvas id="agent-spark" width="260" height="62"></canvas>
+                </div>
+              </details>
+              <details class="prop-section" open>
+                <summary>Geometry Metadata</summary>
+                <p class="prop-note" id="design">—</p>
+              </details>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========== CAD TOPOLOGY EDITOR ========== -->
+    <section class="studio-view" id="view-scenario" data-workspace="scenario" aria-label="CAD Topology" hidden>
+      <div class="cad-shell">
+        <div class="cad-main">
+          <div class="cad-subbar">
+            <select id="editor-preset" class="tb-select" style="width:165px"><option value="">Load template…</option></select>
+            <span style="color:var(--border)">|</span>
+            <button type="button" data-tool="select" class="tool-btn active">Select</button>
+            <button type="button" data-tool="wall" class="tool-btn">Wall</button>
+            <button type="button" data-tool="pillar" class="tool-btn">Pillar</button>
+            <button type="button" data-tool="exit" class="tool-btn">Exit</button>
+            <button type="button" data-tool="spawn_zone" class="tool-btn">Spawn Zone</button>
+            <button type="button" data-tool="gate" class="tool-btn">Gate</button>
+            <button type="button" data-tool="area" class="tool-btn">ROI Area</button>
+            <button type="button" data-tool="measure" class="tool-btn">Ruler</button>
+            <span style="color:var(--border)">|</span>
+            <span class="tb-lbl">W</span><input id="draft-w" type="number" min="4" max="50" step="0.5" value="8" style="width:50px">
+            <span class="tb-lbl">H</span><input id="draft-h" type="number" min="3" max="50" step="0.5" value="8" style="width:50px">
+            <span class="tb-lbl">Sz</span><input id="edit-size" type="number" min="0.1" step="0.1" value="1.2" style="width:64px" title="Pillar radius / Exit width">
+            <select id="edit-snap" class="tb-select"><option value="0.05">0.05m</option><option value="0.1" selected>0.1m</option><option value="0.25">0.25m</option><option value="0.5">0.5m</option></select>
+            <span style="color:var(--border)">|</span>
+            <select id="editor-spawn-dist" class="tb-select" title="Initial placement algorithm">
+              <option value="lattice">Lattice</option>
+              <option value="poisson">Poisson Blue-Noise</option>
+            </select>
+            <button type="button" id="editor-preview-spawn" title="Preview exact seeded initial agent positions">Preview Agents</button>
+            <button type="button" id="editor-validate">Validate Routes</button>
+            <button type="button" id="edit-apply" class="primary">Apply → Solver</button>
+          </div>
+          <div class="cad-validation" id="validation-banner" hidden></div>
+          <div class="cad-canvas-wrap">
+            <canvas id="editor-canvas" width="1200" height="720"></canvas>
+          </div>
+          <div class="cad-foot">
+            <span id="edit-info">Draft: 8×8 m</span>
+            <div class="btn-row">
+              <button type="button" id="edit-undo" style="height:20px;font-size:10px;">Undo</button>
+              <button type="button" id="edit-redo" style="height:20px;font-size:10px;">Redo</button>
+              <button type="button" id="edit-delete" style="height:20px;font-size:10px;">Delete</button>
+              <button type="button" id="edit-load" style="height:20px;font-size:10px;">Copy Live</button>
+              <button type="button" id="ed-export-dxf" style="height:20px;font-size:10px;">DXF</button>
+              <button type="button" id="ed-export-svg" style="height:20px;font-size:10px;">SVG</button>
+              <span id="editor-cursor" style="margin-left:8px;">X:— Y:— m</span>
+            </div>
+          </div>
+        </div>
+        <aside class="cad-props">
+          <div class="dock-header"><span>CAD Entity Properties</span></div>
+          <div style="padding:8px;display:flex;flex-direction:column;gap:8px;">
+            <p id="prop-empty" class="prop-note">Select a wall, pillar, exit, spawn zone, gate, or ROI area to edit SI coordinates.</p>
+            <div id="prop-form" hidden></div>
+            <label class="tb-check" style="padding:2px 0;"><input type="checkbox" id="toggle-route-overlay" checked><span>Show Dijkstra routing vectors</span></label>
+            <details class="disclosure">
+              <summary>Raw Room JSON</summary>
+              <div class="disclosure-body">
+                <textarea id="object-json" rows="9"></textarea>
+                <div class="btn-row">
+                  <button type="button" id="object-read">Read</button>
+                  <button type="button" id="object-apply">Apply</button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========== POST-PROCESSOR (REPLAY & A/B) ========== -->
+    <section class="studio-view scroll-view" id="view-analysis" data-workspace="analysis" aria-label="Post-Processor" hidden>
+      <div class="cae-section">
+        <div class="replay-strip">
+          <button type="button" id="replay-live" class="primary">Live</button>
+          <button type="button" id="replay-back">&#9664; Prev</button>
+          <button type="button" id="replay-play">Play Replay</button>
+          <button type="button" id="replay-next">Next &#9654;</button>
+          <input id="replay-time" type="range" min="0" max="0" value="0" aria-label="Replay frame scrubber">
+          <span id="replay-info" style="font-family:var(--mono);font-size:10px;color:var(--ink-dim);">LIVE · 0 frames</span>
+          <button type="button" id="replay-export">Export JSON</button>
+        </div>
+      </div>
+      <div class="cae-section">
+        <div class="replay-hdr">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <h3 style="margin:0;border:0;padding:0;">Single-Run Replay Viewport</h3>
+            <span class="replay-kpis" id="replay-kpi-strip">t=— | Evac — | P=— N/m | Q=— /s | Arch —</span>
+          </div>
+          <div class="btn-row">
+            <label class="tb-check"><input type="checkbox" id="rep-forces" checked><span>Contacts</span></label>
+            <label class="tb-check"><input type="checkbox" id="rep-voronoi"><span>Voronoi</span></label>
+            <label class="tb-check"><input type="checkbox" id="rep-trails" checked><span>Trails</span></label>
+            <label class="tb-check"><input type="checkbox" id="rep-vectors"><span>Vectors</span></label>
+            <label class="tb-check"><input type="checkbox" id="rep-gates" checked><span>Gates</span></label>
+          </div>
+        </div>
+        <div class="replay-viewport-wrap">
+          <canvas id="replay-canvas" width="1200" height="400" aria-label="Post-processor replay canvas"></canvas>
+        </div>
+      </div>
+      <div class="cae-section">
+        <div class="replay-hdr">
+          <h3 style="margin:0;border:0;padding:0;">Synchronized A/B Replay Comparison</h3>
+          <div class="btn-row">
+            <button type="button" id="capture-a">Capture current → A</button>
+            <button type="button" id="capture-b">Capture current → B</button>
+          </div>
+        </div>
+        <div class="ab-split">
+          <div class="ab-box"><div class="ab-box-hdr" id="compare-label-a">Run A · not captured</div><canvas id="compare-a" width="640" height="320"></canvas></div>
+          <div class="ab-box"><div class="ab-box-hdr" id="compare-label-b">Run B · not captured</div><canvas id="compare-b" width="640" height="320"></canvas></div>
+        </div>
+        <p id="compare-info" class="prop-note" style="padding:4px 0 0;">Capture A, run treatment B, capture B, then scrub replay to compare synchronized instants.</p>
+      </div>
+    </section>
+
+    <!-- ========== PARAMETRIC STUDIES ========== -->
+    <section class="studio-view scroll-view" id="view-experiments" data-workspace="experiments" aria-label="Parametric Studies" hidden>
+      <div class="cae-section" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">Eval seeds <input id="study-seeds" value="7,11,19" style="width:120px;"></label>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">Holdout seeds <input id="search-holdout" value="23,31" style="width:110px;"></label>
+        <span style="font-size:10.5px;color:var(--muted);">Common random numbers enforce paired comparison across identical observation horizons.</span>
+      </div>
+      <div class="cae-subtabs" role="tablist">
+        <button type="button" role="tab" data-ns="experiments" data-key="compare" aria-selected="true">Compare &amp; Sweep</button>
+        <button type="button" role="tab" data-ns="experiments" data-key="sensitivity" aria-selected="false">Sobol Sensitivity</button>
+        <button type="button" role="tab" data-ns="experiments" data-key="geometry" aria-selected="false">DE / Pareto Optimization</button>
+        <button type="button" role="tab" data-ns="experiments" data-key="montecarlo" aria-selected="false">Monte Carlo</button>
+        <button type="button" role="tab" data-ns="experiments" data-key="results" aria-selected="false">Results &amp; Archive</button>
+      </div>
+
+      <div class="studio-tabpanel" data-ns="experiments" data-key="compare">
+        <div class="cae-grid-2">
+          <div class="cae-section">
+            <h3>Paired A/B &amp; Speed Sweep</h3>
+            <div class="cae-grid-2" style="margin-bottom:8px;">
+              <div class="cae-kpi"><span>Candidate A</span><small id="cand-summary-a">Not saved</small><button type="button" id="study-a" style="margin-top:4px;">Save live → A</button></div>
+              <div class="cae-kpi"><span>Candidate B</span><small id="cand-summary-b">Not saved</small><button type="button" id="study-b" style="margin-top:4px;">Save live → B</button></div>
+            </div>
+            <div id="cand-diff" style="font-family:var(--mono);font-size:10px;color:var(--ink-dim);margin-bottom:6px;"></div>
+            <label>Desired-speed sweep (m/s) <input id="study-speeds" placeholder="1,2,3.5,5,7"></label>
+            <button type="button" id="start-study" class="primary" style="margin-top:6px;">Run Paired Study</button>
+          </div>
+          <div class="cae-section">
+            <h3>One-Factor Sensitivity / Δt Convergence</h3>
+            <label>Parameter<select id="sensitivity-field"><option value="speed">Desired speed v₀</option><option value="crowd">Crowd size N</option><option value="dt">Timestep Δt</option><option value="tau">Relaxation τ</option><option value="A">Repulsion A</option><option value="anisotropy_lambda">Anisotropy λ</option><option value="radius">Body radius</option><option value="pre_movement_max">Pre-movement max</option></select></label>
+            <label style="margin-top:6px;display:block;">Values (comma-separated)<input id="sensitivity-values" value="1,2,3.5,5,7"></label>
+            <button type="button" id="sensitivity-run" class="primary" style="margin-top:6px;">Run Factor Sweep</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-tabpanel" data-ns="experiments" data-key="sensitivity" hidden>
+        <div class="cae-section">
+          <h3>Saltelli / Jansen Global Sobol Sensitivity</h3>
+          <div id="sobol-form">
+            <label class="sobol-row"><input type="checkbox" data-param="speed" checked><span>Speed v₀ (m/s)</span><input type="number" step="0.1" value="1.0" data-bound="min"><input type="number" step="0.1" value="5.0" data-bound="max"></label>
+            <label class="sobol-row"><input type="checkbox" data-param="tau" checked><span>Relaxation τ (s)</span><input type="number" step="0.05" value="0.3" data-bound="min"><input type="number" step="0.05" value="0.8" data-bound="max"></label>
+            <label class="sobol-row"><input type="checkbox" data-param="A"><span>Repulsion A (N)</span><input type="number" step="50" value="300" data-bound="min"><input type="number" step="50" value="2500" data-bound="max"></label>
+            <label class="sobol-row"><input type="checkbox" data-param="anisotropy_lambda"><span>Anisotropy λ</span><input type="number" step="0.05" value="0.2" data-bound="min"><input type="number" step="0.05" value="1.0" data-bound="max"></label>
+            <label class="sobol-row"><input type="checkbox" data-param="speed_spread"><span>Speed spread</span><input type="number" step="0.05" value="0.0" data-bound="min"><input type="number" step="0.05" value="0.35" data-bound="max"></label>
+            <label class="sobol-row"><input type="checkbox" data-param="radius"><span>Body radius (m)</span><input type="number" step="0.01" value="0.22" data-bound="min"><input type="number" step="0.01" value="0.34" data-bound="max"></label>
+          </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <span class="tb-lbl">Base N</span><input id="sobol-samples" type="number" min="4" max="16" value="6" style="width:60px;">
+            <button type="button" id="run-sobol" class="primary">Estimate Sobol Indices</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-tabpanel" data-ns="experiments" data-key="geometry" hidden>
+        <div class="cae-grid-2">
+          <div class="cae-section">
+            <h3>SciPy Differential Evolution (x, y, R)</h3>
+            <div class="cae-grid-2" style="margin-bottom:8px;">
+              <label>maxiter (1–5)<input id="de-maxiter" type="number" min="1" max="5" value="2"></label>
+              <label>popsize (2–6)<input id="de-popsize" type="number" min="2" max="6" value="3"></label>
+            </div>
+            <button type="button" id="run-de" class="primary">Run Differential Evolution</button>
+          </div>
+          <div class="cae-section">
+            <h3>Pareto Random Pillar Search</h3>
+            <label>Candidate budget (2–12)<input id="search-budget" type="number" min="2" max="12" value="6"></label>
+            <button type="button" id="run-search" style="margin-top:8px;">Run Pareto Search</button>
+          </div>
+        </div>
+        <div class="cae-section" style="margin-top:10px;">
+          <h3>Custom Multi-Design Set (JSON)</h3>
+          <div class="btn-row" style="margin-bottom:4px;"><button type="button" id="design-add">Append Live Room</button><button type="button" id="design-study">Evaluate Pareto Front</button></div>
+          <textarea id="design-set" rows="4" placeholder="[ { room A }, { room B } ]"></textarea>
+        </div>
+      </div>
+
+      <div class="studio-tabpanel" data-ns="experiments" data-key="montecarlo" hidden>
+        <div class="cae-section">
+          <h3>Sequential Monte Carlo Precision Stopping</h3>
+          <div class="cae-grid-2" style="margin-bottom:8px;">
+            <label>Seed sequence<input id="mc-seeds" value="7,11,19,23,31,37,41,43"></label>
+            <label>Target CI half-width (s)<input id="mc-precision" type="number" min="0.01" step="0.1" value="0.5"></label>
+          </div>
+          <button type="button" id="run-mc" class="primary">Run Sequential MC</button>
+        </div>
+      </div>
+
+      <div class="studio-tabpanel" data-ns="experiments" data-key="results" hidden>
+        <div class="cae-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+            <h3 style="margin:0;border:0;padding:0;">Study Results &amp; Provenance</h3>
+            <div class="btn-row">
+              <button type="button" id="cancel-study">Cancel</button>
+              <button type="button" id="export-study-csv">CSV</button>
+              <button type="button" id="export-study-md">MD Report</button>
+              <button type="button" id="export-study">JSON</button>
+            </div>
+          </div>
+          <div id="study-progress" class="study-status" role="status">No active study.</div>
+          <div id="studio-empty-results" class="prop-note">No study loaded. Run an experiment or open an archived study below.</div>
+          <div id="study-results"></div>
+          <div class="btn-row" style="margin-top:8px;">
+            <span class="tb-lbl">Archive</span>
+            <select id="saved-studies" style="max-width:300px;"></select>
+            <button type="button" id="refresh-archive">Refresh</button>
+            <button type="button" id="open-archived-study">Open</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== HERMES VALIDATION ========== -->
+    <section class="studio-view scroll-view" id="view-evidence" data-workspace="evidence" aria-label="HERMES Validation" hidden>
+      <div class="cae-subtabs" role="tablist">
+        <button type="button" role="tab" data-ns="evidence" data-key="report" aria-selected="true">HERMES Dual-Protocol</button>
+        <button type="button" role="tab" data-ns="evidence" data-key="calibration" aria-selected="false">RMET Calibration</button>
+        <span style="flex:1"></span>
+        <button type="button" id="load-evidence">Refresh</button>
+        <button type="button" id="export-evidence">Export JSON</button>
+      </div>
+      <div class="studio-tabpanel" data-ns="evidence" data-key="report">
+        <div id="evidence-kpis" class="cae-grid-4"></div>
+        <div class="cae-grid-2" style="margin-top:10px;">
+          <div class="cae-section"><h3>A. Causal Past-Only Forecast RMSE (Held-Out)</h3><canvas id="evidence-causal-chart" width="600" height="280" class="pub-chart"></canvas></div>
+          <div class="cae-section"><h3>B. Macroscopic Bottleneck Flow Q(b)</h3><canvas id="evidence-macro-chart" width="600" height="280" class="pub-chart"></canvas></div>
+        </div>
+        <div class="cae-section" style="margin-top:10px;">
+          <h3>HERMES Experimental Runs</h3>
+          <div id="evidence-table-wrap" class="table-scroll">Loading…</div>
+          <div id="evidence-limitations" class="limits-box"></div>
+        </div>
+      </div>
+      <div class="studio-tabpanel" data-ns="evidence" data-key="calibration" hidden>
+        <div class="cae-grid-2">
+          <div class="cae-section">
+            <h3>Desired-Speed Calibration (RMET)</h3>
+            <div class="btn-row" style="margin-bottom:6px;">
+              <label class="file-btn">Upload JSON<input id="calibration-file" type="file" accept=".json,application/json"></label>
+              <button type="button" id="cal-sample-btn">Load Sample</button>
+            </div>
+            <label>Candidate speeds (m/s)<input id="calibration-speeds" value="1,2,3.5,5,7"></label>
+            <textarea id="calibration-json" rows="6" style="margin:6px 0;"></textarea>
+            <button type="button" id="start-calibration" class="primary">Fit &amp; Validate</button>
+          </div>
+          <div class="cae-section">
+            <h3>Observed vs Predicted Parity</h3>
+            <canvas id="calibration-chart" width="540" height="280" class="pub-chart"></canvas>
+            <div id="calibration-summary" class="prop-note">Run calibration to populate parity plot.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== NETWORK SOLVER ========== -->
+    <section class="studio-view scroll-view" id="view-building" data-workspace="building" aria-label="Network Solver" hidden>
+      <div class="cae-section" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="btn-row">
+          <select id="building-preset" style="width:240px;"><option value="">Load building preset…</option></select>
+          <span class="tb-lbl">v</span><input id="bld-speed" type="number" step="0.1" value="1.3" style="width:52px;">
+          <span class="tb-lbl">Stair</span><input id="bld-stair" type="number" step="0.05" value="0.65" style="width:52px;">
+          <span class="tb-lbl">Delay</span><input id="bld-delay" type="number" step="1" value="5" style="width:52px;">
+          <span class="tb-lbl">T</span><input id="bld-duration" type="number" step="10" value="180" style="width:58px;">
+        </div>
+        <div class="btn-row">
+          <button type="button" id="run-building" class="primary">Solve Network</button>
+          <button type="button" id="export-building">JSON</button>
+        </div>
+      </div>
+      <div class="cae-grid-2">
+        <div class="cae-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;border-bottom:1px solid var(--border-subtle);padding-bottom:5px;flex-wrap:wrap;">
+            <h3 style="margin:0;border:0;padding:0;">Multi-Floor Schematic</h3>
+            <div class="btn-row">
+              <button type="button" class="tb-btn" id="bld-zoom-out" title="Zoom out schematic">−</button>
+              <span id="bld-zoom-readout" style="font-family:var(--mono);font-size:10px;color:var(--ink-dim);min-width:34px;text-align:center;">100%</span>
+              <button type="button" class="tb-btn" id="bld-zoom-in" title="Zoom in schematic">+</button>
+              <button type="button" class="tb-btn" id="bld-zoom-fit" title="Fit schematic">Fit</button>
+              <span id="building-time-label" style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:4px;">Ready</span>
+            </div>
+          </div>
+          <div class="schematic-scroll" id="building-schematic-wrap" title="Drag or scroll to pan; Ctrl+wheel or +/- to zoom">
+            <canvas id="building-schematic" width="660" height="360"></canvas>
+          </div>
+          <div class="bld-scrubber" id="bld-scrubber-bar" hidden>
+            <span class="tb-lbl">Time</span>
+            <input id="bld-time-slider" type="range" min="0" max="0" value="0" aria-label="Network timeline scrubber">
+            <span id="bld-time-readout">t=0.0 s</span>
+          </div>
+          <div id="building-kpis" class="cae-grid-4" style="margin-top:8px;"></div>
+        </div>
+        <div class="cae-section">
+          <h3>Network Evacuation Curves</h3>
+          <div class="chart-box-360">
+            <canvas id="building-chart" width="660" height="360"></canvas>
+          </div>
+          <p id="building-result" class="prop-note" style="padding:4px 0 0;">Ready.</p>
+        </div>
+      </div>
+      <div class="cae-section">
+        <div class="cae-grid-2">
+          <div><h4>Nodes</h4><div id="bld-nodes-table" class="table-scroll"></div><button type="button" id="bld-add-node" style="margin-top:4px;">+ Node</button></div>
+          <div><h4>Directed Links</h4><div id="bld-links-table" class="table-scroll"></div><button type="button" id="bld-add-link" style="margin-top:4px;">+ Link</button></div>
+          <div><h4>Populations</h4><div id="bld-pops-table" class="table-scroll"></div><button type="button" id="bld-add-pop" style="margin-top:4px;">+ Population</button></div>
+          <div><h4>Visibility Events</h4><div id="bld-vis-table" class="table-scroll"></div><button type="button" id="bld-add-vis" style="margin-top:4px;">+ Event</button></div>
+        </div>
+        <details class="disclosure" style="margin-top:8px;">
+          <summary>Raw Building Network JSON</summary>
+          <div class="disclosure-body"><textarea id="building-json" rows="7"></textarea><button type="button" id="bld-apply-json">Sync from JSON</button></div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- Row 4: 22px Monospace Status Bar -->
+  <footer class="cae-statusbar">
+    <span id="studio-live-status">Engine initializing…</span>
+    <span id="studio-model-summary" style="color:var(--muted);">SI · HFV/Anisotropic SFM · Non-clinical proxy</span>
+    <button type="button" id="studio-job-status">No active job</button>
+  </footer>
 </div>
-</main>
-<footer>Research model · Server-computed trajectories · Does not certify building design or predict injuries.</footer>
+
+<dialog class="studio-dialog" id="finder-dialog" aria-labelledby="finder-title">
+  <h3 id="finder-title" style="margin-bottom:6px;">Command &amp; Preset Finder</h3>
+  <input type="text" id="finder-input" placeholder="Search modes, presets, Voronoi, Sobol, DXF…">
+  <div class="finder-results" id="finder-results"></div>
+  <button type="button" id="finder-close">Close</button>
+</dialog>
+
+<div class="cae-toast" id="studio-toast" role="status" hidden>
+  <span id="toast-message"></span>
+  <button type="button" id="toast-close" style="height:18px;border:0;background:transparent;">×</button>
 </div>
-<script>
-'use strict';
-const byId=id=>document.getElementById(id);
-let socket=null,reconnectTimer=null,reconnectDelay=750,history=[],lastTime=-1,lastState=null;
-const controlIds=['play','pause','reset'];
-function controls(){return{speed:+byId('speed').value,crowd:+byId('crowd').value,exit_width:+byId('exit').value,pillar:byId('pillar').checked};}
-function setConnection(mode,text){const badge=byId('connection');badge.className='status '+mode;badge.querySelector('.status-text').textContent=text;const connected=mode==='online';for(const id of controlIds)byId(id).disabled=!connected;for(const id of ['speed','crowd','exit','pillar'])byId(id).disabled=!connected;if(connected&&lastState)updateButtons(lastState);}
-function connect(){clearTimeout(reconnectTimer);setConnection('','Connecting to the engine…');const scheme=location.protocol==='https:'?'wss':'ws';socket=new WebSocket(`${scheme}://${location.host}/ws`);socket.onopen=()=>{reconnectDelay=750;byId('error').textContent='';setConnection('online','Physics engine connected');};socket.onerror=()=>{};socket.onclose=()=>{setConnection('offline','Connection lost · retrying');byId('run-state').textContent='Reconnecting…';byId('error').textContent='Could not open the simulation channel. Verify that Uvicorn has WebSocket support.';reconnectTimer=setTimeout(connect,reconnectDelay);reconnectDelay=Math.min(8000,reconnectDelay*1.7);};socket.onmessage=receive;}
-function send(action){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({action,controls:controls()}));}
-function labels(){byId('speed-value').value=(+byId('speed').value).toFixed(1)+' m/s';byId('crowd-value').value=byId('crowd').value+' people';byId('exit-value').value=(+byId('exit').value).toFixed(1)+' m';}
-for(const id of ['speed','crowd','exit']){byId(id).addEventListener('input',labels);byId(id).addEventListener('change',()=>send('configure'));}
-byId('pillar').addEventListener('change',()=>send('configure'));
-for(const action of controlIds)byId(action).onclick=()=>send(action);
-function color(pressure){const hue=pressure<1600?165-120*pressure/1600:45*Math.max(0,1-(pressure-1600)/4400);return `hsl(${hue} 78% 60%)`;}
-function draw(state){const canvas=byId('room'),ctx=canvas.getContext('2d'),w=state.room.width,h=state.room.height,scale=canvas.width/(Math.max(w,h)+1.4),offset=.7*scale,point=(x,y)=>[offset+x*scale,canvas.height-offset-y*scale];ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle='#173044';ctx.lineWidth=1;for(let i=0;i<=w;i++){ctx.beginPath();ctx.moveTo(...point(i,0));ctx.lineTo(...point(i,h));ctx.stroke();}for(let i=0;i<=h;i++){ctx.beginPath();ctx.moveTo(...point(0,i));ctx.lineTo(...point(w,i));ctx.stroke();}const lo=(h-state.room.exit_width)/2,hi=(h+state.room.exit_width)/2,segments=[[[0,0],[w,0]],[[0,h],[w,h]],[[0,0],[0,h]],[[w,0],[w,lo]],[[w,hi],[w,h]],...state.room.interior_segments];ctx.strokeStyle='#9bb2c5';ctx.lineWidth=5;for(const segment of segments){ctx.beginPath();ctx.moveTo(...point(...segment[0]));ctx.lineTo(...point(...segment[1]));ctx.stroke();}for(const pillar of state.room.pillars){ctx.beginPath();ctx.arc(...point(pillar.x,pillar.y),pillar.radius*scale,0,2*Math.PI);ctx.fillStyle='#415f75';ctx.fill();ctx.strokeStyle='#b6cada';ctx.lineWidth=2;ctx.stroke();}state.positions.forEach((position,i)=>{ctx.beginPath();ctx.arc(...point(...position),state.radii[i]*scale,0,2*Math.PI);ctx.fillStyle=color(state.pressure[i]);ctx.shadowColor=color(state.pressure[i]);ctx.shadowBlur=state.pressure[i]>1600?7:0;ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#071019';ctx.lineWidth=1.5;ctx.stroke();});ctx.fillStyle='#4de0cb';ctx.font='700 18px system-ui';ctx.fillText('EXIT',...point(w+.05,h/2));}
-function chart(id,key,stroke){const c=byId(id),ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);if(history.length<2)return;const maximum=Math.max(1,...history.map(row=>row[key])),start=history[0].time,duration=Math.max(.01,history.at(-1).time-start);ctx.strokeStyle='#20384b';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(38,10);ctx.lineTo(38,148);ctx.lineTo(492,148);ctx.stroke();ctx.fillStyle='#7894aa';ctx.font='15px system-ui';ctx.fillText(maximum.toFixed(0),2,20);ctx.fillText(start.toFixed(1)+' s',38,171);ctx.fillText(history.at(-1).time.toFixed(1)+' s',430,171);ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.beginPath();history.forEach((row,i)=>{const x=38+454*(row.time-start)/duration,y=148-128*row[key]/maximum;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}
-function updateButtons(state){const connected=socket&&socket.readyState===WebSocket.OPEN;byId('play').disabled=!connected||state.playing||state.done;byId('pause').disabled=!connected||!state.playing;byId('reset').disabled=!connected;}
-function receive(event){let state;try{state=JSON.parse(event.data);}catch(error){byId('error').textContent='The server sent a response that the interface could not interpret.';return;}if(state.error){byId('error').textContent=state.error;return;}lastState=state;byId('error').textContent='';if(state.time<lastTime)history=[];if(state.time!==lastTime){history.push(state);if(history.length>240)history.shift();}lastTime=state.time;draw(state);const total=state.evacuated+state.positions.length,percent=total?100*state.evacuated/total:100,risk=state.peak_pressure>=6000?['CRITICAL','#ff6376']:state.peak_pressure>=1600?['ELEVATED','#f4c95d']:['LOW','#4de0cb'];byId('time').textContent=state.time.toFixed(2)+' s';byId('evacuated').textContent=state.evacuated+' / '+total;byId('remaining').textContent=state.positions.length;byId('pressure').textContent=Math.round(state.peak_pressure).toLocaleString('en-US')+' N/m';byId('flow').textContent=state.flow.toFixed(2)+' /s';byId('risk').textContent=risk[0];byId('risk').style.color=risk[1];byId('progress-value').textContent=Math.round(percent)+'%';byId('progress-bar').style.width=percent+'%';byId('design').textContent=(state.room.pillars.length?'Pillar active · ':'No pillar · ')+state.design_label+'. Geometry changes reset the run.';byId('run-state').textContent=state.done?'Run complete':state.playing?'Computing live':'Paused';updateButtons(state);chart('pressure-chart','peak_pressure','#ff7183');chart('flow-chart','flow','#4de0cb');}
-labels();connect();
-</script>
-<script src="/workspace.js"></script>
+
+<script>var reconnectTimer = null;</script>
 <script src="/exit-geometry.js"></script>
+<script src="/workspace.js"></script>
 <script src="/editor.js"></script>
 <script src="/analysis.js"></script>
 <script src="/advanced.js"></script>
 <script src="/extensions.js"></script>
 <script src="/studio.js"></script>
-<link rel="stylesheet" href="/studio.css">
 </body>
 </html>

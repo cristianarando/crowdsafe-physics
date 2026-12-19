@@ -14,37 +14,58 @@ def detect_arch(positions, velocities, radii, compression, room: Room,
                 force_threshold=100.0, speed_threshold=0.35):
     r"""Return arch existence, component indices and strong contact edges.
 
-    adjacency[i,j] = (k*h_ij >= threshold). In LaTeX
+    Generalized across all openings in ``room.openings`` (left, right, top,
+    bottom). adjacency[i,j] = (k*h_ij >= threshold). In LaTeX
     $G_{ij}=\mathbf{1}[kh_{ij}\geq F_{min}]$. The boolean (N,N) matrix
     is traversed by depth-first search. Endpoints must touch circular disks
     around both jambs within radius+0.025 m; all graph vertices must be within
     1.8 m upstream or 0.35 m downstream of the exit plane.
     """
     n = len(positions)
-    near = (positions[:, 0] > room.width - 1.8) & (positions[:, 0] < room.width + 0.35)
-    adjacency = (compression >= force_threshold) & near[:, None] & near[None, :]
-    np.fill_diagonal(adjacency, False)
-    edges = np.argwhere(np.triu(adjacency, 1)).tolist()
-    low, high = room.exit_limits
-    lower = np.linalg.norm(positions - [room.width, low], axis=1) <= radii + 0.025
-    upper = np.linalg.norm(positions - [room.width, high], axis=1) <= radii + 0.025
-    seen = np.zeros(n, dtype=bool)
-    for root in np.flatnonzero(near):
-        if seen[root]:
-            continue
-        stack, component = [int(root)], []
-        seen[root] = True
-        while stack:
-            node = stack.pop()
-            component.append(node)
-            neighbors = np.flatnonzero(adjacency[node] & ~seen)
-            seen[neighbors] = True
-            stack.extend(neighbors.tolist())
-        members = np.asarray(component)
-        if lower[members].any() and upper[members].any() and len(members) >= 2:
-            if np.mean(np.linalg.norm(velocities[members], axis=1)) < speed_threshold:
-                return True, component, edges
-    return False, [], edges
+    if n < 2:
+        return False, [], []
+    openings = room.openings
+    multi = len(openings) > 1
+    any_active = False
+    arch_members = set()
+    edge_set = set()
+    for opening in openings:
+        axis = 0 if opening.side in ("left", "right") else 1
+        sign = 1 if opening.side in ("right", "top") else -1
+        boundary = (room.width if axis == 0 else room.height) if sign == 1 else 0.0
+        rel_out = sign * (positions[:, axis] - boundary)
+        near = (rel_out > -1.8) & (rel_out < 0.35)
+        if multi:
+            near = near & (np.abs(positions[:, 1 - axis] - opening.center) <= opening.width / 2.0 + 1.5)
+        adjacency = (compression >= force_threshold) & near[:, None] & near[None, :]
+        np.fill_diagonal(adjacency, False)
+        for i, j in np.argwhere(np.triu(adjacency, 1)).tolist():
+            edge_set.add((int(i), int(j)))
+        lo = opening.center - opening.width / 2.0
+        hi = opening.center + opening.width / 2.0
+        jamb_lo = [boundary, lo] if axis == 0 else [lo, boundary]
+        jamb_hi = [boundary, hi] if axis == 0 else [hi, boundary]
+        lower = np.linalg.norm(positions - jamb_lo, axis=1) <= radii + 0.025
+        upper = np.linalg.norm(positions - jamb_hi, axis=1) <= radii + 0.025
+        seen = np.zeros(n, dtype=bool)
+        for root in np.flatnonzero(near):
+            if seen[root]:
+                continue
+            stack, component = [int(root)], []
+            seen[root] = True
+            while stack:
+                node = stack.pop()
+                component.append(node)
+                neighbors = np.flatnonzero(adjacency[node] & ~seen)
+                seen[neighbors] = True
+                stack.extend(neighbors.tolist())
+            members = np.asarray(component)
+            if lower[members].any() and upper[members].any() and len(members) >= 2:
+                if np.mean(np.linalg.norm(velocities[members], axis=1)) < speed_threshold:
+                    any_active = True
+                    arch_members.update(component)
+                    break
+    return any_active, sorted(arch_members), [list(e) for e in sorted(edge_set)]
 
 
 @dataclass

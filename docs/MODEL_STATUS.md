@@ -1,26 +1,30 @@
 # Model scope and scientific limitations
 
-## Implemented
+## Implemented (v0.3)
 
-The 2-D engine implements HFV social, elastic and frictional contact forces,
-Euler and generalized Verlet integration, full-body crossing events and censored
-evacuation metrics. Population options include radius and desired-speed variation
-and start delays from seeded streams. Waiting bodies still respond to forces.
+The 2-D engine implements HFV social, elastic and frictional contact forces with
+optional Johansson–Helbing–Shukla (2007) angular vision weighting
+(`anisotropy_lambda` in `[0, 1]`, default `1.0` = isotropic HFV; physical elastic
+compression and friction remain strictly reciprocal). Initial placement supports
+both legacy deterministic `lattice` mode and natural non-overlapping `poisson`
+blue-noise placement across multiple rectangular `spawn_zones`.
 
-Rectangular rooms support pillars, interior walls, exits on all four sides and a
-rectangular spawn area. Explicit exits or interior walls enable a clearance-aware
-0.25 m routing grid. Wide openings target usable aperture points rather than a
-single center. Congestion-based exit choice and visible-centroid group attraction
-are experimental options. The social-only alternative disables granular contact.
+Spatial instrumentation adds exact bounded **Steffen–Seyfried (2010) Voronoi**
+personal-space density (`src/analytics/voronoi.py`, with clipped circular
+fallback for `N < 4` or collinear configurations), virtual **Measurement Gates**
+(`measurement_lines`) with interpolated crossing flux, and **ROI Measurement
+Areas** (`measurement_areas`) feeding a live **Fundamental Diagram**
+($\rho\text{–}v$ and $\rho\text{–}J_s$ overlaid against Weidmann 1993).
+Topology exports to **AutoCAD R12 `.DXF`** and vector **`.SVG`** via
+`POST /api/export-cad`, with seeded placement previews via `POST /api/preview-spawn`.
 
-The studio provides replay, spatial layers, replicated comparisons, sampled Pareto
-sets, one-factor studies, Sobol estimates, sequential precision stopping and a
-random single-pillar search with separate evaluation seeds. Completed studies
-retain requests, configurations and provenance. All compared candidates must use
-the same observation horizon.
-
-A separate directed building network supports capacities, floor metadata, stairs
-and externally supplied visibility schedules. It is independent of the 2-D engine.
+The desktop-style CAE workbench (Graphite Dark default / Paper Light toggle)
+combines a hierarchical Model Explorer tree, dense two-column property sheet,
+2D Architectural Plan & orbitable **2.5D Isometric 3D** viewports, two-tone
+anatomical avatars with gait phase, **Voronoi+DEM** polygons, vertical scalar
+colorbar, replay/A-B post-processing, Sobol sensitivity, Differential Evolution,
+sequential Monte Carlo, HERMES dual-protocol validation, and the separate
+multi-floor capacity network solver.
 
 ## Interpretation limits
 
@@ -34,11 +38,12 @@ and externally supplied visibility schedules. It is independent of the 2-D engin
   quantify simulation variability, not model bias. Small Sobol budgets require
   convergence checks; sequential stopping has repeated-checking coverage limits.
 - Route reachability is conservative near grid resolution and does not guarantee
-  physical evacuation. Arch detection is unavailable with explicit exits.
+  physical evacuation. Generalized arch detection is a contact-graph heuristic
+  and does not verify static mechanical equilibrium.
 - No polygon/CAD outer boundaries, ORCA/JuPedSim adapter, physical 3-D stairs,
   wheelchair dynamics, CFD, fire transport or toxic-dose calculation is implemented.
 
-The next scientific priority is past-only velocity estimation with recalibration
-and held-out trajectory evaluation, then independent flow and force benchmarks.
+The next scientific priorities are independent multi-site flow/force benchmarks,
+ablation of steering/anisotropy models, and larger held-out evaluation ensembles.
 Archived benchmark values in PAPER.md predate aperture/routing revisions and
 must be regenerated before drawing conclusions about the current engine.

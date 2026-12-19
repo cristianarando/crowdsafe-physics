@@ -28,6 +28,7 @@ class Physics:
     radius_spread: float = 0.02
     max_speed: float = 12.0
     risk_threshold: float = 1600.0
+    anisotropy_lambda: float = 1.0
 
     def __post_init__(self):
         r"""Reject nonfinite or nonphysical constants before array broadcasting.
@@ -42,6 +43,8 @@ class Physics:
             raise ValueError("Mass, time, length, speed and threshold must be positive.")
         if min(self.A, self.k, self.kappa, self.radius_spread) < 0 or self.radius_spread >= self.radius:
             raise ValueError("Force coefficients and radius spread are invalid.")
+        if not 0.0 <= self.anisotropy_lambda <= 1.0:
+            raise ValueError("Anisotropy lambda must lie in [0, 1].")
 
 
 @dataclass(frozen=True)
@@ -69,6 +72,58 @@ class Exit:
 
 
 @dataclass(frozen=True)
+class SpawnZone:
+    r"""Rectangular initial occupant source region in meters."""
+    x: float
+    y: float
+    width: float
+    height: float
+    count: int | None = None
+    weight: float = 1.0
+    label: str = ""
+
+    def __post_init__(self):
+        if not all(math.isfinite(v) for v in (self.x, self.y, self.width, self.height, self.weight)):
+            raise ValueError("SpawnZone coordinates and weight must be finite.")
+        if self.x < 0 or self.y < 0 or self.width <= 0 or self.height <= 0 or self.weight <= 0:
+            raise ValueError("SpawnZone needs nonnegative origin and positive width, height, and weight.")
+        if self.count is not None and (isinstance(self.count, bool) or not isinstance(self.count, int) or self.count < 0):
+            raise ValueError("SpawnZone count must be a nonnegative integer or null.")
+
+
+@dataclass(frozen=True)
+class MeasurementLine:
+    r"""Virtual survey gate segment ((x1,y1),(x2,y2)) for flux measurements."""
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    label: str = ""
+
+    def __post_init__(self):
+        if not all(math.isfinite(v) for v in (self.x1, self.y1, self.x2, self.y2)):
+            raise ValueError("MeasurementLine endpoints must be finite.")
+        if self.x1 == self.x2 and self.y1 == self.y2:
+            raise ValueError("MeasurementLine endpoints must be distinct.")
+
+
+@dataclass(frozen=True)
+class MeasurementArea:
+    r"""Rectangular ROI box for macroscopic density/speed Fundamental Diagram sampling."""
+    x: float
+    y: float
+    width: float
+    height: float
+    label: str = ""
+
+    def __post_init__(self):
+        if not all(math.isfinite(v) for v in (self.x, self.y, self.width, self.height)):
+            raise ValueError("MeasurementArea coordinates must be finite.")
+        if self.x < 0 or self.y < 0 or self.width <= 0 or self.height <= 0:
+            raise ValueError("MeasurementArea needs nonnegative origin and positive dimensions.")
+
+
+@dataclass(frozen=True)
 class Room:
     r"""Rectangle with a centered aperture on its right wall, measured in meters.
 
@@ -83,6 +138,10 @@ class Room:
     interior_segments: tuple = ()
     exits: tuple[Exit, ...] = ()
     spawn: tuple | None = None
+    spawn_zones: tuple[SpawnZone, ...] = ()
+    spawn_distribution: str = "lattice"
+    measurement_lines: tuple[MeasurementLine, ...] = ()
+    measurement_areas: tuple[MeasurementArea, ...] = ()
 
     @property
     def openings(self):
@@ -120,6 +179,17 @@ class Room:
                 raise ValueError("Interior wall segments must be finite and nondegenerate.")
             if not all(0 <= point[0] <= self.width and 0 <= point[1] <= self.height for point in (start, end)):
                 raise ValueError("Interior wall endpoints must lie inside the room.")
+        if self.spawn_distribution not in ("lattice", "poisson"):
+            raise ValueError("spawn_distribution must be 'lattice' or 'poisson'.")
+        for z in self.spawn_zones:
+            if z.x + z.width > self.width + 1e-9 or z.y + z.height > self.height + 1e-9:
+                raise ValueError("Each SpawnZone must fit inside the room.")
+        for ml in self.measurement_lines:
+            if not (0 <= ml.x1 <= self.width and 0 <= ml.x2 <= self.width and 0 <= ml.y1 <= self.height and 0 <= ml.y2 <= self.height):
+                raise ValueError("Each MeasurementLine must lie inside the room.")
+        for ma in self.measurement_areas:
+            if ma.x + ma.width > self.width + 1e-9 or ma.y + ma.height > self.height + 1e-9:
+                raise ValueError("Each MeasurementArea must fit inside the room.")
 
     @property
     def exit_limits(self):
@@ -190,11 +260,14 @@ def room_from_dict(data):
     if not isinstance(data, dict):
         raise ValueError('Room must be a JSON object.')
     data = dict(data)
-    allowed = {'width','height','exit_width','pillars','interior_segments','exits','spawn'}
+    allowed = {
+        'width', 'height', 'exit_width', 'pillars', 'interior_segments', 'exits', 'spawn',
+        'spawn_zones', 'spawn_distribution', 'measurement_lines', 'measurement_areas',
+    }
     if set(data)-allowed:
         raise ValueError('Unknown room fields: '+', '.join(sorted(set(data)-allowed)))
-    for field_name in ('pillars','exits','interior_segments'):
-        if not isinstance(data.get(field_name, []), (list,tuple)):
+    for field_name in ('pillars', 'exits', 'interior_segments', 'spawn_zones', 'measurement_lines', 'measurement_areas'):
+        if not isinstance(data.get(field_name, []), (list, tuple)):
             raise ValueError(field_name+' must be an array.')
     if any(not isinstance(item,dict) or set(item) != {'x','y','radius'} for item in data.get('pillars', [])):
         raise ValueError('Each pillar needs exactly x, y and radius.')
@@ -203,12 +276,27 @@ def room_from_dict(data):
     for segment in data.get('interior_segments', []):
         if not isinstance(segment,(list,tuple)) or len(segment)!=2 or any(not isinstance(p,(list,tuple)) or len(p)!=2 for p in segment):
             raise ValueError('Walls need two points with two coordinates each.')
+    zone_allowed = {'x', 'y', 'width', 'height', 'count', 'weight', 'label'}
+    for item in data.get('spawn_zones', []):
+        if not isinstance(item, dict) or not {'x', 'y', 'width', 'height'}.issubset(item) or set(item) - zone_allowed:
+            raise ValueError('Each spawn_zone requires x, y, width, height (optional: count, weight, label).')
+    line_allowed = {'x1', 'y1', 'x2', 'y2', 'label'}
+    for item in data.get('measurement_lines', []):
+        if not isinstance(item, dict) or not {'x1', 'y1', 'x2', 'y2'}.issubset(item) or set(item) - line_allowed:
+            raise ValueError('Each measurement_line requires x1, y1, x2, y2 (optional: label).')
+    area_allowed = {'x', 'y', 'width', 'height', 'label'}
+    for item in data.get('measurement_areas', []):
+        if not isinstance(item, dict) or not {'x', 'y', 'width', 'height'}.issubset(item) or set(item) - area_allowed:
+            raise ValueError('Each measurement_area requires x, y, width, height (optional: label).')
     data['exits'] = tuple(Exit(**item) for item in data.get('exits', ()))
     if data.get('spawn') is not None:
         data['spawn'] = tuple(data['spawn'])
     data["pillars"] = tuple(Pillar(**item) for item in data.get("pillars", ()))
     data["interior_segments"] = tuple(tuple(tuple(point) for point in segment)
                                        for segment in data.get("interior_segments", ()))
+    data['spawn_zones'] = tuple(SpawnZone(**item) for item in data.get('spawn_zones', ()))
+    data['measurement_lines'] = tuple(MeasurementLine(**item) for item in data.get('measurement_lines', ()))
+    data['measurement_areas'] = tuple(MeasurementArea(**item) for item in data.get('measurement_areas', ()))
     return Room(**data)
 
 

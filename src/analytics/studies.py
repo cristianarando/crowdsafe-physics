@@ -3,7 +3,7 @@ import math
 import numpy as np
 from scipy.stats import t
 
-METRICS = ('t90', 'restricted_mean_evacuation_time', 'peak_pressure', 'mean_flow_rate', 'exposure_agent_seconds')
+METRICS = ('t90', 'restricted_mean_evacuation_time', 'peak_pressure', 'mean_flow_rate', 'specific_flow_rate', 'peak_density', 'exposure_agent_seconds')
 
 
 def validate_horizons(horizons):

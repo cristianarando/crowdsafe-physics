@@ -37,6 +37,59 @@ def rolling_flow(exit_times, time, window=2.0):
     return float(np.count_nonzero((values > start) & (values <= time)) / min(time, window))
 
 
+def fruin_level_of_service(density_ped_m2: float) -> str:
+    r"""Classify pedestrian density (ped/m²) on the Fruin (1971) LoS scale."""
+    d = max(0.0, float(density_ped_m2)) if math.isfinite(density_ped_m2) else 0.0
+    if d < 0.31:
+        return "A"
+    if d < 0.43:
+        return "B"
+    if d < 0.72:
+        return "C"
+    if d < 1.08:
+        return "D"
+    if d < 2.17:
+        return "E"
+    return "F"
+
+
+def _circle_cap_area(distance: np.ndarray, radius: float) -> np.ndarray:
+    r"""Area of a circular segment cut off at distance ``d`` from center."""
+    d = np.clip(distance, 0.0, radius)
+    return radius * radius * np.arccos(d / radius) - d * np.sqrt(np.maximum(0.0, radius * radius - d * d))
+
+
+def local_crowd_densities(positions: np.ndarray, room_width: float, room_height: float,
+                          kernel_radius: float = 1.0) -> np.ndarray:
+    r"""Compute boundary-clipped kernel crowd density (ped/m²) around each agent.
+
+    Uses a circular disk of radius ``kernel_radius`` centered on each agent,
+    counting active agents (including self) inside the disk and dividing by
+    the approximate area inside ``[0, W] x [0, H]`` (bounded below by
+    ``0.25 * pi * R^2`` to avoid corner singularities).
+    """
+    pos = np.asarray(positions, dtype=float)
+    if len(pos) == 0:
+        return np.zeros(0, dtype=float)
+    r = max(float(kernel_radius), 1e-6)
+    diff = pos[:, None, :] - pos[None, :, :]
+    dist_sq = np.sum(diff * diff, axis=2)
+    counts = np.sum(dist_sq <= r * r, axis=1).astype(float)
+    full_area = math.pi * r * r
+    dx_left = pos[:, 0]
+    dx_right = room_width - pos[:, 0]
+    dy_bottom = pos[:, 1]
+    dy_top = room_height - pos[:, 1]
+    area = (full_area
+            - _circle_cap_area(dx_left, r)
+            - _circle_cap_area(dx_right, r)
+            - _circle_cap_area(dy_bottom, r)
+            - _circle_cap_area(dy_top, r))
+    # Clamp below at a quarter disk (valid corner bound)
+    area = np.maximum(area, 0.25 * full_area)
+    return counts / area
+
+
 @dataclass
 class Telemetry:
     r"""Accumulate every-step pressure and exact interpolated exit events.
@@ -47,12 +100,14 @@ class Telemetry:
     """
     initial_count: int
     threshold: float = 1600.0
+    total_exit_width: float = 1.0
     exit_times: list = field(default_factory=list)
     peak_pressure: float = 0.0
     peak_boundary_inclusive_pressure: float = 0.0
     pressure_integral: float = 0.0
     active_agent_time: float = 0.0
     exposure_agent_seconds: float = 0.0
+    peak_local_density: float = 0.0
     clamp_count: int = 0
     max_overlap: float = 0.0
     rows: list = field(default_factory=list)
@@ -72,34 +127,51 @@ class Telemetry:
         self.clamp_count += clamp_count
         self.max_overlap = max(self.max_overlap, float(np.max(overlap, initial=0)))
 
-    def sample(self, time, pressure, active, arch_active):
+    def sample(self, time, pressure, active, arch_active, peak_density=0.0):
         r"""Record a decimated time series; event counts remain timestep-exact.
 
         The surviving fraction is active/N_initial, a dimensionless empirical
-        evacuation curve. Flow is in pedestrians/s and pressures are N/m.
+        evacuation curve. Flow is in pedestrians/s, specific flow in
+        ped/(m·s), density in ped/m², and pressures in N/m.
         """
+        density = max(0.0, float(peak_density)) if math.isfinite(peak_density) else 0.0
+        self.peak_local_density = max(self.peak_local_density, density)
+        flow = rolling_flow(self.exit_times, time)
+        width = max(float(self.total_exit_width), 1e-12)
         self.rows.append(dict(time=float(time), remaining=int(active), evacuated=len(self.exit_times),
                               mean_pressure=float(np.mean(pressure)) if len(pressure) else 0.0,
                               peak_pressure=float(np.max(pressure, initial=0)),
-                              flow_rate=rolling_flow(self.exit_times, time), arch_active=bool(arch_active)))
+                              flow_rate=flow, specific_flow_rate=float(flow / width),
+                              peak_density=density, arch_active=bool(arch_active)))
 
     def summary(self, time):
-        r"""Return finite JSON metrics; unobserved T90 and completion are null.
+        r"""Return finite JSON metrics; unobserved T50/T90/T95 and completion are null.
 
-        T90 is the ceil(0.9*N)-th ordered exit. Average flow is N_exit/t_end.
-        Restricted mean evacuation time integrates the survival curve using
-        min(T_i,t_end); censored bodies contribute t_end without fake exits.
+        T50/T90/T95 are the ceil(q*N)-th ordered exits. Average flow is
+        N_exit/t_end; specific flow divides by total exit width. Restricted
+        mean evacuation time integrates the survival curve using min(T_i,t_end);
+        censored bodies contribute t_end without fake exits.
         """
         ordered = sorted(self.exit_times)
-        rank = math.ceil(0.9 * self.initial_count)
+        r50 = math.ceil(0.50 * self.initial_count)
+        r90 = math.ceil(0.90 * self.initial_count)
+        r95 = math.ceil(0.95 * self.initial_count)
         restricted = (sum(ordered) + (self.initial_count - len(ordered)) * time) / self.initial_count
+        mean_flow = len(ordered) / max(time, 1e-12)
+        width = max(float(self.total_exit_width), 1e-12)
         return dict(n_agents=self.initial_count, evacuated=len(ordered), observed_time=float(time),
-                    t90=float(ordered[rank-1]) if len(ordered) >= rank else None,
+                    t50=float(ordered[r50-1]) if len(ordered) >= r50 else None,
+                    t90=float(ordered[r90-1]) if len(ordered) >= r90 else None,
+                    t95=float(ordered[r95-1]) if len(ordered) >= r95 else None,
                     total_evacuation_time=float(ordered[-1]) if len(ordered) == self.initial_count else None,
                     censored=len(ordered) < self.initial_count, restricted_mean_evacuation_time=restricted,
                     peak_pressure=self.peak_pressure,
                     mean_pressure=self.pressure_integral / max(self.active_agent_time, 1e-12),
                     peak_boundary_inclusive_pressure=self.peak_boundary_inclusive_pressure,
                     exposure_agent_seconds=self.exposure_agent_seconds,
-                    mean_flow_rate=len(ordered) / max(time, 1e-12),
+                    mean_flow_rate=mean_flow,
+                    total_exit_width=float(self.total_exit_width),
+                    specific_flow_rate=float(mean_flow / width),
+                    peak_density=float(self.peak_local_density),
+                    fruin_los=fruin_level_of_service(self.peak_local_density),
                     velocity_clamp_count=self.clamp_count, max_pair_overlap=self.max_overlap)

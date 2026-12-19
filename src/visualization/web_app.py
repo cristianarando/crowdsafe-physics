@@ -19,10 +19,13 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from src.config import SimulationConfig, Room, Pillar, Physics, room_from_dict
-from src.simulation import Simulation
-from src.analytics.telemetry import radial_pressure, rolling_flow
+from src.simulation import Simulation, compute_initial_capacity
+from src.analytics.telemetry import radial_pressure, rolling_flow, local_crowd_densities
+from src.analytics.voronoi import compute_voronoi_cells, export_room_dxf, export_room_svg
+from src.physics.geometry import wall_segments, desired_directions
+from src.presets import PHYSICS_PRESETS, SCENARIO_PRESETS, BUILDING_PRESETS
 
-app = FastAPI(title="CrowdSafe-Physics", version="0.1.0")
+app = FastAPI(title="CrowdSafe-Physics", version="0.3.0")
 jobs = {}
 job_lock = threading.Lock()
 
@@ -31,8 +34,8 @@ class Controls(BaseModel):
     r"""Validated UI settings in SI units; crowd size fits the common lattice."""
     model_config = ConfigDict(extra="forbid")
     speed: float = Field(default=5, ge=0.5, le=7, allow_inf_nan=False)
-    crowd: int = Field(default=40, ge=5, le=60)
-    exit_width: float = Field(default=1.2, ge=0.8, le=2.5, allow_inf_nan=False)
+    crowd: int = Field(default=40, ge=1, le=300)
+    exit_width: float = Field(default=1.2, ge=0.4, le=25.0, allow_inf_nan=False)
     pillar: bool = False
     seed: int = Field(default=7, ge=0, le=2147483647)
     duration: float = Field(default=120, ge=1, le=600, allow_inf_nan=False)
@@ -43,10 +46,33 @@ class Controls(BaseModel):
     pre_movement_max: float = Field(default=0, ge=0, le=300, allow_inf_nan=False)
     radius: float = Field(default=.30, ge=.15, le=.5, allow_inf_nan=False)
     radius_spread: float = Field(default=.02, ge=0, le=.1, allow_inf_nan=False)
+    mass: float = Field(default=80.0, ge=30.0, le=150.0, allow_inf_nan=False)
+    tau: float = Field(default=0.5, ge=0.1, le=3.0, allow_inf_nan=False)
+    A: float = Field(default=2000.0, ge=0.0, le=10000.0, allow_inf_nan=False)
+    B: float = Field(default=0.08, ge=0.02, le=1.0, allow_inf_nan=False)
+    k: float = Field(default=120000.0, ge=0.0, le=500000.0, allow_inf_nan=False)
+    kappa: float = Field(default=240000.0, ge=0.0, le=500000.0, allow_inf_nan=False)
+    anisotropy_lambda: float = Field(default=1.0, ge=0.0, le=1.0, allow_inf_nan=False)
+    risk_threshold: float = Field(default=1600.0, ge=100.0, le=10000.0, allow_inf_nan=False)
     movement_model: str = 'hfv'
     group_size: int = Field(default=1,ge=1,le=20)
     cohesion: float = Field(default=0,ge=0,le=160,allow_inf_nan=False)
     congestion_weight: float = Field(default=0,ge=0,le=10,allow_inf_nan=False)
+
+
+def _physics_from_controls(controls: Controls) -> Physics:
+    return Physics(
+        mass=controls.mass,
+        tau=controls.tau,
+        A=controls.A,
+        B=controls.B,
+        k=controls.k,
+        kappa=controls.kappa,
+        radius=controls.radius,
+        radius_spread=controls.radius_spread,
+        risk_threshold=controls.risk_threshold,
+        anisotropy_lambda=controls.anisotropy_lambda,
+    )
 
 
 def configured_engine(controls):
@@ -65,7 +91,7 @@ def configured_engine(controls):
                               duration=controls.duration, seed=controls.seed, method=controls.method, room=room,
                               speed_spread=controls.speed_spread, pre_movement_max=controls.pre_movement_max,
                               movement_model=controls.movement_model,group_size=controls.group_size,cohesion=controls.cohesion,congestion_weight=controls.congestion_weight,
-                              physics=Physics(radius=controls.radius, radius_spread=controls.radius_spread))
+                              physics=_physics_from_controls(controls))
     if controls.room is not None:
         return Simulation(config, record=False), "Custom geometry · global grid routing" if room.exits or room.interior_segments else "Custom geometry · local steering"
     return Simulation(config, record=False), ("Measured benchmark design" if report.exists() else "Demonstration design")
@@ -83,7 +109,7 @@ def advance(engine, steps=20):
             break
 
 
-def packet(engine, playing, design_label):
+def packet(engine, playing, design_label, include_voronoi=True):
     r"""Export the current positions plus a live SI telemetry snapshot.
 
     Pressure colors use pair normal force divided by circumference; the browser
@@ -91,13 +117,34 @@ def packet(engine, playing, design_label):
     """
     forces = engine.forces(engine.positions, engine.velocities)
     pressure = radial_pressure(forces.pair_normal, engine.radii)
+    densities = local_crowd_densities(engine.positions, engine.config.room.width, engine.config.room.height)
+    want_polys = include_voronoi and len(engine.positions) <= 160
+    vor_dens, _, vor_cells = compute_voronoi_cells(
+        engine.positions, engine.config.room.width, engine.config.room.height,
+        max_radius=1.2, include_polygons=want_polys,
+    )
     frame = engine.frame(pressure)
+    if engine.route_directions is not None and len(engine.route_directions) == len(engine.positions):
+        headings = engine.route_directions
+    else:
+        headings = desired_directions(engine.positions, engine.radii, engine.config.room) if len(engine.positions) else np.zeros((0, 2))
     contact_pairs = np.argwhere(np.triu(forces.compression > 0, 1))
     frame['contacts'] = [[int(i), int(j), float(forces.compression[i, j])] for i, j in contact_pairs]
     frame.update(playing=playing, done=engine.done, room=engine.config.to_dict()["room"],
                  config=engine.config.to_dict(), metrics=engine.result().metrics,
-                 wall_segments=__import__('src.physics.geometry', fromlist=['wall_segments']).wall_segments(engine.config.room).tolist(),
-                 arch_supported=not bool(engine.config.room.exits),
+                 wall_segments=wall_segments(engine.config.room).tolist(),
+                 arch_supported=True,
+                 arch_active=bool(engine.last_arch_active),
+                 arch_members=list(engine.last_arch_members),
+                 exit_counts=list(engine.exit_counts),
+                 gates=engine.gate_metrics(),
+                 areas=list(engine.last_area_stats),
+                 fd_samples=list(engine.fd_samples[-200:]),
+                 headings=headings.tolist(),
+                 local_density=densities.tolist(),
+                 voronoi_density=vor_dens.tolist(),
+                 voronoi_cells=vor_cells,
+                 exit_assignments=engine.exit_assignments.tolist(),
                  velocities=engine.velocities.tolist(),
                  desired_speeds=(engine.config.desired_speed*engine.speed_factors).tolist(),
                  start_times=engine.start_times.tolist(),
@@ -119,7 +166,126 @@ def index():
 @app.get("/health")
 def health():
     r"""Expose a lightweight readiness check without creating a simulation."""
-    return {"status": "ok", "model": "HFV", "version": "0.1.0"}
+    return {"status": "ok", "model": "HFV", "version": "0.3.0"}
+
+
+@app.post("/api/preview-spawn")
+def preview_spawn(request: dict):
+    r"""Return exact seeded initial agent positions for CAD editor preview."""
+    try:
+        raw_controls = request.get("controls", request)
+        controls = Controls(**raw_controls)
+        engine, _ = configured_engine(controls)
+        headings = engine.route_directions if engine.route_directions is not None else desired_directions(engine.positions, engine.radii, engine.config.room)
+        return {
+            "count": int(len(engine.positions)),
+            "capacity": int(compute_initial_capacity(engine.config.room, engine.config.physics)),
+            "spawn_distribution": engine.config.room.spawn_distribution,
+            "positions": engine.positions.tolist(),
+            "radii": engine.radii.tolist(),
+            "headings": headings.tolist(),
+            "gate_count": len(engine.config.room.measurement_lines),
+            "area_count": len(engine.config.room.measurement_areas),
+        }
+    except (ValueError, TypeError, KeyError, ValidationError) as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@app.post("/api/export-cad")
+def export_cad(request: dict):
+    r"""Export scenario geometry as AutoCAD R12 DXF or vector SVG."""
+    try:
+        fmt = str(request.get("format", "dxf")).lower()
+        room_data = request.get("room")
+        room = room_from_dict(room_data) if room_data is not None else Room()
+        if fmt == "dxf":
+            return {"filename": "crowdsafe-scenario.dxf", "mime": "application/dxf", "content": export_room_dxf(room)}
+        if fmt == "svg":
+            return {"filename": "crowdsafe-scenario.svg", "mime": "image/svg+xml", "content": export_room_svg(room, request.get("state"))}
+        raise ValueError("Format must be 'dxf' or 'svg'.")
+    except (ValueError, TypeError, KeyError) as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@app.get("/api/presets")
+def list_presets():
+    r"""Expose curated scenario, physics-regime, and building-network templates."""
+    return {
+        "scenarios": list(SCENARIO_PRESETS.values()),
+        "physics": list(PHYSICS_PRESETS.values()),
+        "buildings": list(BUILDING_PRESETS.values()),
+    }
+
+
+@app.post("/api/validate-scenario")
+def validate_scenario(request: dict):
+    r"""Pre-flight geometry validator with capacity, routing field and SFPE estimate."""
+    from src.physics.routing import Router
+    try:
+        raw_controls = request.get("controls", request)
+        controls = Controls(**raw_controls)
+        physics = _physics_from_controls(controls)
+        pillars = (Pillar(x=6.0, y=4.45, radius=0.45),) if (controls.pillar and controls.room is None) else ()
+        room = room_from_dict(controls.room) if controls.room is not None else Room(exit_width=controls.exit_width, pillars=pillars)
+        if room.width > 50 or room.height > 50 or len(room.pillars) > 30 or len(room.interior_segments) > 60:
+            raise ValueError("Interactive geometry limit: 50 m dimensions, 30 pillars and 60 wall segments.")
+        capacity = compute_initial_capacity(room, physics)
+        total_exit_width = sum(e.width for e in room.openings)
+        clearance = physics.radius + physics.radius_spread + 0.02
+        spacing = max(0.25, max(room.width, room.height) / 36.0)
+        router = Router(room, clearance, spacing=spacing)
+        finite_mask = np.isfinite(router.distance)
+        max_route_dist = float(np.max(router.distance[finite_mask])) if np.any(finite_mask) else 0.0
+        # Subsample display vector field to keep payload compact (~18x18 max).
+        stride = max(1, int(math.ceil(max(router.nx, router.ny) / 18)))
+        field_vectors = []
+        for ix in range(0, router.nx, stride):
+            for iy in range(0, router.ny, stride):
+                idx = ix * router.ny + iy
+                if not router.free[idx] or not math.isfinite(router.distance[idx]):
+                    continue
+                nxt = int(router.next[idx])
+                if nxt >= 0:
+                    vec = router.points[nxt] - router.points[idx]
+                else:
+                    vec = router.targets[idx] - router.points[idx]
+                norm = float(np.linalg.norm(vec))
+                if norm > 1e-9:
+                    field_vectors.append({
+                        "x": round(float(router.points[idx, 0]), 3),
+                        "y": round(float(router.points[idx, 1]), 3),
+                        "dx": round(float(vec[0] / norm), 4),
+                        "dy": round(float(vec[1] / norm), 4),
+                        "cost": round(float(router.distance[idx]), 2),
+                    })
+        unreachable_count = int(np.count_nonzero(router.free & ~finite_mask))
+        warnings = []
+        if controls.crowd > capacity:
+            warnings.append(f"Configured crowd ({controls.crowd}) exceeds initial lattice capacity ({capacity}).")
+        if unreachable_count > 0:
+            warnings.append(f"{unreachable_count} free routing nodes cannot reach any exit at clearance {clearance:.2f} m.")
+        if total_exit_width < 0.8:
+            warnings.append("Total exit width is below 0.8 m; narrow doorways elevate arching and congestion.")
+        # Analytical SFPE first-order egress time estimate (s): pre-movement + travel + queue
+        sfpe_ref = 0.5 * controls.pre_movement_max + max_route_dist / max(controls.speed, 0.1) + controls.crowd / max(1.3 * total_exit_width, 1e-6)
+        feasible = (controls.crowd <= capacity) and np.any(finite_mask)
+        return {
+            "valid": bool(feasible),
+            "max_capacity": int(capacity),
+            "crowd": int(controls.crowd),
+            "total_exit_width": round(float(total_exit_width), 3),
+            "num_exits": len(room.openings),
+            "clearance_m": round(float(clearance), 3),
+            "grid_spacing_m": round(float(spacing), 3),
+            "reachable_nodes": int(np.count_nonzero(finite_mask)),
+            "unreachable_nodes": unreachable_count,
+            "max_route_distance_m": round(max_route_dist, 2),
+            "sfpe_reference_s": round(float(sfpe_ref), 2),
+            "warnings": warnings,
+            "routing_field": field_vectors,
+        }
+    except (ValueError, TypeError, KeyError, ValidationError) as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @app.get("/workspace.js")
@@ -179,7 +345,7 @@ async def building_job(request: dict):
 @app.post('/api/studies')
 def start_study(request: dict):
     from src.analytics.studies import run_study, calibrate, validate_horizons
-    from src.analytics.research import sensitivity, design_search, monte_carlo
+    from src.analytics.research import sensitivity, design_search, monte_carlo, evolutionary_search
     try:
         mode = request.get('mode', 'study')
         if mode=='monte_carlo':
@@ -188,7 +354,7 @@ def start_study(request: dict):
             if not 4<=len(seeds)<=12 or len(set(seeds))!=len(seeds) or not 4<=request.get('minimum',4)<=len(seeds) or not math.isfinite(request.get('half_width',.5)) or request.get('half_width',.5)<=0:
                 raise ValueError('Use 4–12 distinct seeds, minimum >=4 and positive finite RMET half-width.')
             for seed in seeds:Controls(**dict(request['controls'],seed=seed))
-        elif mode in ('sensitivity','geometry_search'):
+        elif mode in ('sensitivity','geometry_search','differential_evolution'):
             Controls(**request['controls'])
             seeds=request['seeds']
             if not 1<=len(seeds)<=3 or len(set(seeds))!=len(seeds):
@@ -196,14 +362,22 @@ def start_study(request: dict):
             for seed in seeds:
                 Controls(**dict(request['controls'],seed=seed))
             if mode=='sensitivity':
-                fields={'speed','pre_movement_max','speed_spread','radius'}
-                if not 1<=len(request['bounds'])<=3 or set(request['bounds'])-fields or not 4<=request.get('samples',8)<=16:
-                    raise ValueError('Use 1–3 supported parameters and 4–16 base samples.')
+                fields={'speed','pre_movement_max','speed_spread','radius','tau','A','B','anisotropy_lambda','congestion_weight','cohesion'}
+                if not 1<=len(request['bounds'])<=4 or set(request['bounds'])-fields or not 4<=request.get('samples',8)<=16:
+                    raise ValueError('Use 1–4 supported parameters and 4–16 base samples.')
                 for field,bounds in request['bounds'].items():
                     if len(bounds)!=2 or not bounds[0]<bounds[1]:
                         raise ValueError('Bounds must be [minimum, maximum].')
                     for value in bounds:
                         Controls(**dict(request['controls'],**{field:value}))
+            elif mode=='differential_evolution':
+                holdout=request['validation_seeds']
+                if not 1<=len(holdout)<=3 or len(set(holdout))!=len(holdout) or set(seeds)&set(holdout):
+                    raise ValueError('Use 1–3 distinct held-out seeds, disjoint from training.')
+                if not 1<=int(request.get('maxiter',2))<=5 or not 2<=int(request.get('popsize',3))<=6:
+                    raise ValueError('Differential evolution requires maxiter 1–5 and popsize 2–6.')
+                for seed in holdout:
+                    Controls(**dict(request['controls'],seed=seed))
             else:
                 holdout=request['validation_seeds']
                 if not 1<=len(holdout)<=3 or len(set(holdout))!=len(holdout) or set(seeds)&set(holdout) or not 2<=request.get('budget',6)<=12:
@@ -249,7 +423,7 @@ def start_study(request: dict):
         def progress(completed,total):
             job.update(completed=completed,total=total)
         try:
-            worker={'calibration':calibrate,'study':run_study,'sensitivity':sensitivity,'geometry_search':design_search,'monte_carlo':monte_carlo}[mode]
+            worker={'calibration':calibrate,'study':run_study,'sensitivity':sensitivity,'geometry_search':design_search,'monte_carlo':monte_carlo,'differential_evolution':evolutionary_search}[mode]
             job['result'] = worker(request,
                 lambda data: configured_engine(Controls(**data)), progress, lambda:job['cancel'])
             if job['result'] is not None:
@@ -304,8 +478,11 @@ async def websocket_simulation(websocket: WebSocket):
     controls = Controls()
     engine, label = await asyncio.to_thread(configured_engine, controls)
     playing = False
-    first = packet(engine, playing, label)
+    steps_per_tick = 20
+    include_voronoi = True
+    first = packet(engine, playing, label, include_voronoi=include_voronoi)
     first['controls'] = controls.model_dump()
+    first['steps_per_tick'] = steps_per_tick
     await websocket.send_json(first)
     try:
         while True:
@@ -329,17 +506,27 @@ async def websocket_simulation(websocket: WebSocket):
                     else:
                         engine.config = replace(engine.config, desired_speed=new_controls.speed)
                     controls = new_controls
+                elif action == "speed":
+                    raw_steps = message.get("steps_per_tick", steps_per_tick)
+                    if isinstance(raw_steps, bool) or not isinstance(raw_steps, int):
+                        raise ValueError("steps_per_tick must be an integer between 1 and 100.")
+                    steps_per_tick = max(1, min(100, raw_steps))
+                elif action == "view_options":
+                    if "voronoi" in message:
+                        include_voronoi = bool(message["voronoi"])
                 elif action == "play":
                     playing = not engine.done
                 elif action == "pause":
                     playing = False
                 elif action not in ("tick", "step"):
-                    raise ValueError("Unknown action; use play, pause, reset, configure or step.")
+                    raise ValueError("Unknown action; use play, pause, reset, configure, step, speed or view_options.")
                 if playing or action == "step":
-                    await asyncio.to_thread(advance, engine)
+                    await asyncio.to_thread(advance, engine, steps_per_tick if playing else 20)
                 if engine.done:
                     playing = False
-                await websocket.send_json(packet(engine, playing, label))
+                out = packet(engine, playing, label, include_voronoi=include_voronoi)
+                out['steps_per_tick'] = steps_per_tick
+                await websocket.send_json(out)
             except (ValidationError, ValueError, TypeError) as error:
                 await websocket.send_json({"error": str(error)})
     except WebSocketDisconnect:

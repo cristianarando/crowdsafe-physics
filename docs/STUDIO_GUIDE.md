@@ -3,14 +3,14 @@
 The application is organized by task. All controls and existing calculations
 remain available; navigation reuses the same DOM nodes and WebSocket session.
 
-| Workspace | Tools |
+| Mode | Tools |
 | --- | --- |
-| Simulation | Live canvas, telemetry, Run / Population / Model / Inspect tabs |
-| Scenario | Visual editor, object properties, advanced basic-room editor |
-| Analysis | Replay, spatial layers, agent inspector, captured A/B comparison |
-| Experiments | Compare & sweep, Sensitivity, Design search, Monte Carlo, Results & archive |
-| Evidence | HERMES experimental report, imported-observation calibration |
-| Building | Separate capacity network with floors, stairs and visibility |
+| Model & Sim | 3-pane CAE workbench (Graphite Dark default / Paper Light toggle): hierarchical Model Explorer tree, 2D Plan & orbitable 2.5D Isometric 3D viewport (`Alt+Drag`), anatomical / Voronoi+DEM / DEM / Minimal avatar modes, vertical colorbar, bottom Post-Processor (Transient Plots, Fundamental Diagram vs Weidmann 1993, Exits & Gates table, Solver Log), dense Property Sheet |
+| CAD Topology | Multi-zone `spawn_zones`, `poisson` blue-noise & `lattice` positioning with live `Preview Agents`, virtual `Gate` measurement lines & `ROI Area` boxes, Dijkstra route validation, `.DXF` and `.SVG` export |
+| Post-Processor | Frame replay scrubber, synchronized A/B frame comparison, Replay JSON export |
+| Parametric Studies | Compare & Sweep, Sobol Sensitivity, Differential Evolution & Pareto Optimization, Monte Carlo, Results & Archive |
+| HERMES Validation | Dual-protocol HERMES benchmark (causal RMSE + macroscopic Q(b) flow), RMET calibration with parity plot |
+| Network Solver | Multi-floor schematic diagram, editable Node/Link/Population/Visibility tables, building presets, evacuation curves |
 
 Start, Pause and Reset remain in the top bar. The bottom status bar shows the
 live run and background study progress even when another workspace is open.
