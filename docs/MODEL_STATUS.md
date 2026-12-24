@@ -58,11 +58,12 @@ conservation reporting).
 - **Geometric and solver approximations.** Route reachability is conservative
   near grid resolution and does not guarantee physical evacuation. Generalized
   arch detection is a contact-graph heuristic and does not verify static
-  mechanical equilibrium. Velocity Verlet uses 3 fixed-point corrector
-  iterations (not symplectic under friction; explicit stability still requires
-  `gamma * dt <= 2`). Building-network links use token-bucket admission
-  initialized to zero tokens (first departure waits `~1/capacity`) with no
-  density-speed coupling or spillback.
+  mechanical equilibrium. Velocity Verlet uses up to 5 residual-checked
+  fixed-point corrector iterations (`<= 1e-10 m/s`, not symplectic under
+  friction; explicit stability still requires `gamma * dt <= 2`).
+  Building-network links use token-bucket admission initialized to zero tokens
+  (first departure waits `~1/capacity`) with no density-speed coupling or
+  spillback.
 - **Out of scope:** No polygon/CAD outer boundaries, ORCA/JuPedSim adapter,
   physical 3-D stairs, wheelchair dynamics, body rotation, Coulomb static
   friction, CFD, fire transport, or toxic-dose calculation is implemented.

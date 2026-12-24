@@ -34,9 +34,17 @@ $$m_i \frac{d\mathbf{v}_i}{dt} = \frac{m_i(v_i^0 \mathbf{e}_i^0 - \mathbf{v}_i)}
   suppression at shared L/T-junction segment endpoints and inward-oriented
   exterior wall fallbacks.
 - **Time integration (`src/physics/integrator.py`):** Semi-implicit Euler
-  ($O(\Delta t)$) and 3-iteration fixed-point generalized Velocity Verlet
-  ($O(\Delta t^2)$ on smooth forces, **not** symplectic under velocity-dependent
+  ($O(\Delta t)$) and residual-checked generalized Velocity Verlet (up to 5
+  fixed-point endpoint iterations stopping at residual `<= 1e-10 m/s`;
+  $O(\Delta t^2)$ on smooth forces, **not** symplectic under velocity-dependent
   friction; shares explicit stability limit $\gamma\Delta t \le 2$).
+- **Exact routing visibility (`src/physics/routing.py`):** `Router.visible`
+  uses exact analytical 2-D segment-to-segment intersection/distance checks and
+  exact point-to-segment pillar clearance checks rather than sampled
+  `linspace` checks.
+- **Global sensitivity (`src/analytics/research.py`):** Scrambled
+  quasi-Monte Carlo `scipy.stats.qmc.Sobol` sampling feeds Saltelli
+  first-order and Jansen total-order estimators.
 - **Spatial metrics (`src/analytics/telemetry.py`, `src/analytics/voronoi.py`):**
   Exact closed-form circle–rectangle intersection area for local kernel density,
   bounded Steffen–Seyfried (2010) Voronoi density (excluding mid-exit points
@@ -48,8 +56,8 @@ $$m_i \frac{d\mathbf{v}_i}{dt} = \frac{m_i(v_i^0 \mathbf{e}_i^0 - \mathbf{v}_i)}
 
 Executed on every pull request in `tests/test_forces.py`,
 `tests/test_integrator.py`, `tests/test_routing.py`,
-`tests/test_arch_and_telemetry.py`, `tests/test_scientific_upgrades.py`, and
-`tests/test_scientific_invariants.py`:
+`tests/test_arch_and_telemetry.py`, `tests/test_scientific_upgrades.py`,
+`tests/test_scientific_invariants.py`, and `tests/test_rimea_verification.py`:
 
 - Sub-picometer pair separation ($0 < d_{ij} < 10^{-12}$ m) preserves unit
   normals and nonnegative anisotropic social load.
@@ -71,6 +79,13 @@ Executed on every pull request in `tests/test_forces.py`,
 - Multi-floor network conservation satisfies
   `evacuated + sum(occupants) + in_transit == agents` at every logged row, with
   FIFO merge dispatch.
+- RiMEA-inspired verification scenarios (`tests/test_rimea_verification.py`)
+  confirm free-walking speed accuracy, 90° baffle navigation, exit-width flow
+  monotonicity, symmetric two-exit congestion balancing, and qualitative
+  density-dependent slowdown.
+- Exact `Router.visible` checks handle wall crossing, endpoint grazing, and
+  parallel clearance accurately; scrambled QMC `Sobol` runs warning-free for
+  both power-of-2 and non-power-of-2 sample budgets.
 
 ## 3. Empirical Evaluation Summary (HERMES, 2009)
 

@@ -39,7 +39,17 @@ scientific, empirical, packaging, security, testing, and governance hardening.
   `SUPPORT.md`, `GOVERNANCE.md`, `ROADMAP.md`, `AUTHORS.md`), GitHub issue/PR
   templates, `CODEOWNERS`, cross-platform CI matrix with isolated wheel smoke
   testing, and manual benchmark workflow.
-- `tests/test_scientific_invariants.py` and `tests/test_security_and_dx.py`.
+- `tests/test_scientific_invariants.py`, `tests/test_rimea_verification.py`, and
+  `tests/test_security_and_dx.py`.
+- Exact analytical 2-D segment-to-segment and pillar clearance checks in
+  `Router.visible`, scrambled QMC `scipy.stats.qmc.Sobol` sampling in
+  `sensitivity()`, and residual-checked adaptive Velocity Verlet endpoint
+  iteration (up to 5 iterations, tolerance `1e-10 m/s`, empty-array safe).
+- Colorblind-safe **Viridis** and **Cividis** colormaps (persisted locally) and
+  WAI-ARIA arrow-key/Home/End navigation across studio mode tabs and nested
+  tabs; `[tool.ruff]` configuration in `pyproject.toml`.
+- Dynamic benchmark date lookup in `src/reporting.py` and idle WebSocket
+  keepalive skipping redundant Voronoi/force packet generation.
 - CLI `--version` / `-V`, `crowdsafe empirical` subcommand, and building
   presets in `crowdsafe presets`.
 

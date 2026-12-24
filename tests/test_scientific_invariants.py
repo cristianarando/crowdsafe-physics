@@ -304,3 +304,48 @@ def test_research_and_experiment_safety_invariants():
     agg = aggregate([_Dummy()])
     assert agg["t90"]["mean"] is None
     assert agg["censored_runs"] == 1
+
+
+def test_exact_router_visibility_geometry_cases():
+    room = Room(
+        width=10.0, height=8.0, exit_width=1.6,
+        interior_segments=(((5.0, 0.0), (5.0, 4.0)),),
+        pillars=(),
+    )
+    router = Router(room, 0.3)
+    # Direct crossing through wall must be blocked.
+    assert not router.visible([4.0, 2.0], [6.0, 2.0])
+    # Passing far above the wall endpoint (5, 4) with > 0.3 m clearance must be visible.
+    assert router.visible([4.0, 4.5], [6.0, 4.5])
+    # Grazing within clearance (0.2 m < 0.3 m) of wall endpoint (5, 4) must be blocked.
+    assert not router.visible([4.0, 4.2], [6.0, 4.2])
+    # Parallel segment at 0.25 m from bottom wall (< 0.3 m) must be blocked.
+    assert not router.visible([1.0, 0.25], [3.0, 0.25])
+    assert router.visible([1.0, 0.5], [3.0, 0.5])
+
+
+def test_qmc_sobol_power_and_nonpower_of_two_and_empty_verlet():
+    import warnings
+    from src.analytics.research import sensitivity
+    from src.visualization.web_app import Controls, configured_engine
+
+    # Both power-of-2 (4) and non-power-of-2 (6) QMC Sobol budgets run cleanly without warnings.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for n_samples in (4, 6):
+            res = sensitivity(
+                {"controls": {"crowd": 4, "duration": 1.0, "dt": 0.003},
+                 "bounds": {"speed": [1.0, 2.0]}, "seeds": [7], "samples": n_samples, "search_seed": 42},
+                lambda c: configured_engine(Controls(**c)), lambda *a: None, lambda: False,
+            )
+            assert len(res["runs"]) == 3 * n_samples
+            assert "Quasi-Monte Carlo Sobol" in res["note"]
+        user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
+        assert not user_warnings
+
+    # Empty N=0 array safety in adaptive velocity_verlet.
+    p, v, c = velocity_verlet(
+        np.zeros((0, 2)), np.zeros((0, 2)),
+        lambda x, vel: np.zeros((0, 2)), 80.0, 0.003, 12.0,
+    )
+    assert p.shape == (0, 2) and v.shape == (0, 2) and c == 0

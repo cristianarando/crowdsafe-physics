@@ -43,7 +43,7 @@ scientific Python developers**:
 
 | Workbench mode | Capabilities |
 | --- | --- |
-| **Model & Sim** | 3-pane CAE interface (Graphite Dark / Paper Light), Model Explorer tree, 2D Plan & orbitable **2.5D Isometric** renderer, anatomical & **Voronoi+DEM** layers, live **Fundamental Diagram** vs. Weidmann (1993). |
+| **Model & Sim** | 3-pane CAE interface (Graphite Dark / Paper Light, **Standard / Viridis / Cividis** colorblind-safe palettes, keyboard tab navigation), Model Explorer tree, 2D Plan & orbitable **2.5D Isometric** renderer, anatomical & **Voronoi+DEM** layers, live **Fundamental Diagram** vs. Weidmann (1993). |
 | **CAD Topology** | Interactive room editor with multi-zone **Poisson blue-noise** & lattice spawning, initial-agent preview, virtual **Measurement Gates** (`count` and signed `net_count`), **ROI Areas**, Dijkstra route validation, and **AutoCAD R12 `.DXF` / `.SVG`** export. |
 | **Post-Processor** | Replay scrubber (up to 2,000 recorded frames), trajectory/velocity/contact overlays, agent sparklines, and synchronized A/B frame comparison. |
 | **Parametric Studies** | Common-seed A/B & sweeps, Sobol sensitivity (Saltelli/Jansen), SciPy Differential Evolution & Pareto search, sequential Monte Carlo, and persistent JSON archives. |
