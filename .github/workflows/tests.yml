@@ -42,16 +42,52 @@ jobs:
       - name: Build wheel
         run: python -m pip wheel --no-deps . --wheel-dir dist
       - name: Isolated wheel smoke test outside repository root
-        shell: bash
+        shell: python
         run: |
-          TMP_VENV=$(mktemp -d)/wheel-venv
-          python -m venv "$TMP_VENV"
-          if [ -x "$TMP_VENV/Scripts/python.exe" ]; then
-            PY="$TMP_VENV/Scripts/python.exe"
-          else
-            PY="$TMP_VENV/bin/python"
-          fi
-          "$PY" -m pip install dist/*.whl
-          TMP_WORK=$(mktemp -d)
-          (cd "$TMP_WORK" && "$PY" -m src.cli --version && "$PY" -m src.cli presets > /dev/null && "$PY" -m src.cli simulate --agents 6 --duration 2 --dt 0.003 --output "$TMP_WORK/out" > /dev/null)
-          rm -rf "$TMP_VENV" "$TMP_WORK"
+          import glob, os, subprocess, tempfile, venv
+          wheels = sorted(glob.glob(os.path.abspath("dist/*.whl")))
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+          with tempfile.TemporaryDirectory() as tmp:
+              vdir = os.path.join(tmp, "wheel-venv")
+              wdir = os.path.join(tmp, "work")
+              os.makedirs(wdir, exist_ok=True)
+              venv.create(vdir, with_pip=True)
+              py = (
+                  os.path.join(vdir, "Scripts", "python.exe")
+                  if os.name == "nt"
+                  else os.path.join(vdir, "bin", "python")
+              )
+              subprocess.run([py, "-m", "pip", "install", "--quiet", wheels[0]], check=True)
+              ver = subprocess.run(
+                  [py, "-m", "src.cli", "--version"],
+                  cwd=wdir,
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              ).stdout.strip()
+              print(f"Wheel CLI version: {ver}")
+              subprocess.run(
+                  [py, "-m", "src.cli", "presets"],
+                  cwd=wdir,
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+              )
+              subprocess.run(
+                  [
+                      py,
+                      "-m",
+                      "src.cli",
+                      "simulate",
+                      "--agents",
+                      "6",
+                      "--duration",
+                      "2",
+                      "--dt",
+                      "0.003",
+                      "--output",
+                      os.path.join(wdir, "out"),
+                  ],
+                  cwd=wdir,
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+              )
