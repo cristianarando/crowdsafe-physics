@@ -103,7 +103,9 @@ def generate_plots(output="outputs"):
     limit = min(censored_limits) if censored_limits else max(run["metrics"]["observed_time"] for run in all_runs)
     # Exact event times form the plotting grid. Completed runs stay at zero;
     # censored runs are never extrapolated past their observed follow-up.
-    grid = np.unique(np.r_[0, limit, *[run["exit_times"] for run in all_runs]])
+    grid = np.unique(
+        np.concatenate(([0.0, float(limit)], *(run["exit_times"] for run in all_runs)))
+    )
     grid = grid[grid <= limit]
     for runs, label, color in groups:
         survival = np.asarray([1-np.searchsorted(run["exit_times"], grid, side="right") / run["config"]["n_agents"]
