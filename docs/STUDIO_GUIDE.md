@@ -25,8 +25,12 @@ layout adapts cleanly to a single-column scroll view for the CAD editor and
 secondary study panels.
 
 **Cmd** (`Ctrl+K`, or `Command+K` on macOS) searches modes, presets, and tools.
-Escape closes the finder dialog. Direct hash links such as `#scenario`,
+Left/Right/Home/End arrow keys navigate both top mode tabs and nested tab
+lists. Escape closes the finder dialog. Direct hash links such as `#scenario`,
 `#experiments`, `#evidence`, and `#building` work with browser history.
+
+The scalar toolbar offers **Standard**, **Viridis**, and **Cividis**
+colorblind-safe colormaps (persisted in local browser storage).
 
 Methods, assumptions and verbose numerical output are disclosed on demand.
 Completing a background study does not pull the user away from another task.

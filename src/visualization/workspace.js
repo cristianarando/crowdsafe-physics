@@ -245,64 +245,77 @@ function exitEndpoints(e, r) {
     : [[lo, 0], [hi, 0]];
 }
 
+function interpolateStops(t, stops) {
+  const tc = Math.max(0, Math.min(1, t));
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (tc <= stops[i + 1][0]) {
+      const u = (tc - stops[i][0]) / (stops[i + 1][0] - stops[i][0]);
+      const a = stops[i][1], b = stops[i + 1][1];
+      return [
+        Math.round(a[0] + u * (b[0] - a[0])),
+        Math.round(a[1] + u * (b[1] - a[1])),
+        Math.round(a[2] + u * (b[2] - a[2])),
+      ];
+    }
+  }
+  return stops.at(-1)[1];
+}
+
+const VIRIDIS_STOPS = [
+  [0.0, [68, 1, 84]],
+  [0.25, [59, 82, 139]],
+  [0.5, [33, 145, 140]],
+  [0.75, [94, 201, 98]],
+  [1.0, [253, 231, 37]],
+];
+
+const CIVIDIS_STOPS = [
+  [0.0, [0, 34, 78]],
+  [0.25, [44, 76, 112]],
+  [0.5, [104, 113, 118]],
+  [0.75, [175, 158, 92]],
+  [1.0, [254, 232, 56]],
+];
+
 // Perceptual engineering scalar color mapping (returns [r, g, b])
 function scalarRGB(value, metric, state) {
   const ref = state?.config?.physics?.risk_threshold ?? 1600;
+  const palette = byId('color-palette')?.value || 'standard';
   let t = 0;
   if (metric === 'load') {
     t = Math.max(0, Math.min(1, value / (ref * 3.0)));
-    // Muted engineering cool-blue/teal -> amber -> crimson (never childish neon green!)
-    const stops = [
+    if (palette === 'viridis') return interpolateStops(t, VIRIDIS_STOPS);
+    if (palette === 'cividis') return interpolateStops(t, CIVIDIS_STOPS);
+    return interpolateStops(t, [
       [0.0, [46, 125, 168]],
       [0.25, [48, 165, 148]],
       [0.52, [217, 164, 52]],
       [0.78, [222, 96, 48]],
       [1.0, [196, 42, 54]],
-    ];
-    for (let i = 0; i < stops.length - 1; i++) {
-      if (t <= stops[i + 1][0]) {
-        const u = (t - stops[i][0]) / (stops[i + 1][0] - stops[i][0]);
-        const a = stops[i][1], b = stops[i + 1][1];
-        return [Math.round(a[0] + u * (b[0] - a[0])), Math.round(a[1] + u * (b[1] - a[1])), Math.round(a[2] + u * (b[2] - a[2]))];
-      }
-    }
-    return [196, 42, 54];
+    ]);
   }
   if (metric === 'speed') {
     const v0 = Math.max(0.1, state?.config?.desired_speed ?? 5.0);
     t = Math.max(0, Math.min(1, value / v0));
-    const stops = [
+    if (palette === 'viridis') return interpolateStops(t, VIRIDIS_STOPS);
+    if (palette === 'cividis') return interpolateStops(t, CIVIDIS_STOPS);
+    return interpolateStops(t, [
       [0.0, [196, 52, 62]],
       [0.45, [224, 158, 48]],
       [0.8, [68, 168, 178]],
       [1.0, [52, 130, 212]],
-    ];
-    for (let i = 0; i < stops.length - 1; i++) {
-      if (t <= stops[i + 1][0]) {
-        const u = (t - stops[i][0]) / (stops[i + 1][0] - stops[i][0]);
-        const a = stops[i][1], b = stops[i + 1][1];
-        return [Math.round(a[0] + u * (b[0] - a[0])), Math.round(a[1] + u * (b[1] - a[1])), Math.round(a[2] + u * (b[2] - a[2]))];
-      }
-    }
-    return [52, 130, 212];
+    ]);
   }
   if (metric === 'voronoi') {
     t = Math.max(0, Math.min(1, value / 4.0));
-    // Viridis-inspired muted scientific ramp
-    const stops = [
+    if (palette === 'viridis') return interpolateStops(t, VIRIDIS_STOPS);
+    if (palette === 'cividis') return interpolateStops(t, CIVIDIS_STOPS);
+    return interpolateStops(t, [
       [0.0, [68, 92, 148]],
       [0.33, [46, 148, 138]],
       [0.66, [186, 180, 56]],
       [1.0, [214, 72, 54]],
-    ];
-    for (let i = 0; i < stops.length - 1; i++) {
-      if (t <= stops[i + 1][0]) {
-        const u = (t - stops[i][0]) / (stops[i + 1][0] - stops[i][0]);
-        const a = stops[i][1], b = stops[i + 1][1];
-        return [Math.round(a[0] + u * (b[0] - a[0])), Math.round(a[1] + u * (b[1] - a[1])), Math.round(a[2] + u * (b[2] - a[2]))];
-      }
-    }
-    return [214, 72, 54];
+    ]);
   }
   const hex = EXIT_PALETTE[Math.abs(Math.round(value)) % EXIT_PALETTE.length];
   return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -1364,8 +1377,21 @@ function setupViewportInteractions() {
   byId('export-svg-btn').onclick = () => exportCAD('svg', lastState?.room, lastState);
   byId('export-dxf-btn').onclick = () => exportCAD('dxf', lastState?.room, null);
 
-  for (const id of ['render-style', 'color-metric', 'layer-forces', 'layer-voronoi', 'layer-density', 'layer-velocity', 'layer-paths', 'layer-gates']) {
+  const paletteEl = byId('color-palette');
+  if (paletteEl) {
+    try {
+      const savedPalette = localStorage.getItem('crowdsafe.palette');
+      if (savedPalette && ['standard', 'viridis', 'cividis'].includes(savedPalette)) {
+        paletteEl.value = savedPalette;
+      }
+    } catch {}
+  }
+
+  for (const id of ['render-style', 'color-metric', 'color-palette', 'layer-forces', 'layer-voronoi', 'layer-density', 'layer-velocity', 'layer-paths', 'layer-gates']) {
     byId(id)?.addEventListener('change', () => {
+      if (id === 'color-palette' && paletteEl) {
+        try { localStorage.setItem('crowdsafe.palette', paletteEl.value); } catch {}
+      }
       if (id === 'layer-voronoi' || id === 'render-style') {
         send('view_options', { voronoi: true });
       }

@@ -127,9 +127,10 @@
       ...presetsCache.scenarios.map(s => [`Preset: ${s.title}`, s.category, () => { loadScenarioPreset(s.id); navigate('simulation'); }]),
       ...(presetsCache.buildings || []).map(b => [`Building: ${b.title}`, 'Network', () => { navigate('building'); if (typeof window.loadBuildingPresetById === 'function') window.loadBuildingPresetById(b.id); }]),
     ].filter(x => x[0].toLowerCase().includes(q) || x[1].toLowerCase().includes(q));
+    const safe = typeof escHtml === 'function' ? escHtml : (s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
     fList.replaceChildren(...items.map(([lbl, tag, fn]) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'finder-result';
-      b.innerHTML = `<span>${lbl}</span><small>${tag}</small>`;
+      b.innerHTML = `<span>${safe(lbl)}</span><small>${safe(tag)}</small>`;
       b.onclick = () => { finder.close(); fn(); };
       return b;
     }));
@@ -140,12 +141,35 @@
   fIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fList.querySelector('button')?.click(); } });
   byId('toast-close').onclick = () => { byId('studio-toast').hidden = true; };
 
+  function bindArrowNav(elements, activate) {
+    elements.forEach((el, idx) => {
+      el.addEventListener('keydown', e => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        const nextIdx = e.key === 'Home' ? 0
+          : e.key === 'End' ? elements.length - 1
+          : (idx + (e.key === 'ArrowRight' ? 1 : -1) + elements.length) % elements.length;
+        const target = elements[nextIdx];
+        target.focus();
+        activate(target);
+      });
+    });
+  }
+
+  const tabsByNs = new Map();
   document.querySelectorAll('[role="tab"][data-ns]').forEach(btn => {
     btn.addEventListener('click', () => selectTab(btn.dataset.ns, btn.dataset.key));
+    const list = tabsByNs.get(btn.dataset.ns) || [];
+    list.push(btn);
+    tabsByNs.set(btn.dataset.ns, list);
   });
-  document.querySelectorAll('a.mode-tab').forEach(a => {
+  tabsByNs.forEach(list => bindArrowNav(list, el => selectTab(el.dataset.ns, el.dataset.key)));
+
+  const modeTabs = Array.from(document.querySelectorAll('a.mode-tab'));
+  modeTabs.forEach(a => {
     a.addEventListener('click', e => { e.preventDefault(); navigate(a.dataset.view); });
   });
+  bindArrowNav(modeTabs, el => navigate(el.dataset.view));
   window.addEventListener('hashchange', applyRoute);
   document.addEventListener('keydown', e => {
     const tag = document.activeElement?.tagName;
