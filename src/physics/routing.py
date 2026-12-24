@@ -62,16 +62,87 @@ class Router:
         return valid
 
     def visible(self, a, b):
-        # Distance is 1-Lipschitz: half the sample spacing bounds the
-        # possible missed minimum between samples, including wall endpoints.
-        samples = np.linspace(a, b, max(3, int(np.linalg.norm(b-a)/.02)+2))
-        distance, _, _ = segment_distances(samples, self.walls)
-        bound = np.linalg.norm(samples[1]-samples[0])/2
-        if np.any(distance < self.clearance+bound):
-            return False
-        return all(np.all(np.linalg.norm(samples-[p.x,p.y],axis=1) >= p.radius+self.clearance+bound) for p in self.room.pillars)
+        """Return True iff segment a->b stays strictly at least ``clearance`` from all walls and pillars.
+
+        Uses exact analytical 2-D segment-to-segment distance (intersection test
+        plus all four endpoint-to-segment projections) and exact point-to-segment
+        distance for circular pillars.
+        """
+        a = np.asarray(a, dtype=float)
+        b = np.asarray(b, dtype=float)
+        ab = b - a
+        ab_len2 = float(np.dot(ab, ab))
+        if len(self.walls):
+            starts = self.walls[:, 0]
+            ends = self.walls[:, 1]
+            cd = ends - starts
+            # Exact segment-segment intersection test (handles crossing even if clearance == 0).
+            if ab_len2 > 1e-24:
+                denom = ab[0] * cd[:, 1] - ab[1] * cd[:, 0]
+                non_par = np.abs(denom) > 1e-12
+                if np.any(non_par):
+                    ac = starts[non_par] - a
+                    d_np = denom[non_par]
+                    cd_np = cd[non_par]
+                    t = (ac[:, 0] * cd_np[:, 1] - ac[:, 1] * cd_np[:, 0]) / d_np
+                    u = (ac[:, 0] * ab[1] - ac[:, 1] * ab[0]) / d_np
+                    if np.any((t >= -1e-12) & (t <= 1.0 + 1e-12) & (u >= -1e-12) & (u <= 1.0 + 1e-12)):
+                        return False
+            # Endpoints a, b to every wall segment.
+            d_ab, _, _ = segment_distances(np.vstack((a, b)), self.walls)
+            if np.any(d_ab < self.clearance):
+                return False
+            # Wall endpoints to segment a->b.
+            if ab_len2 > 1e-24:
+                wall_pts = np.vstack((starts, ends))
+                s = np.clip(((wall_pts - a) @ ab) / ab_len2, 0.0, 1.0)
+                closest = a + s[:, None] * ab
+                if np.any(np.linalg.norm(wall_pts - closest, axis=1) < self.clearance):
+                    return False
+        for p in self.room.pillars:
+            c = np.array([p.x, p.y], dtype=float)
+            s = 0.0 if ab_len2 <= 1e-24 else float(np.clip(np.dot(c - a, ab) / ab_len2, 0.0, 1.0))
+            if float(np.linalg.norm(c - (a + s * ab))) < p.radius + self.clearance:
+                return False
+        return True
+
+    def _clear_line_of_sight(self, a, b):
+        """Return True if segment a->b does not cross any wall or enter a pillar.
+
+        Used only as a near-wall recovery check when crowd compression pushes an
+        agent closer than full ``clearance`` to a wall, jamb, or pillar so the
+        agent keeps steering toward the nearest reachable node instead of
+        receiving a zero heading and actively braking.
+        """
+        if len(self.walls):
+            ab = b - a
+            ab_len = float(np.linalg.norm(ab))
+            if ab_len > 1e-12:
+                starts = self.walls[:, 0]
+                ends = self.walls[:, 1]
+                cd = ends - starts
+                denom = ab[0] * cd[:, 1] - ab[1] * cd[:, 0]
+                parallel = np.abs(denom) <= 1e-12
+                ac = starts - a
+                safe_d = np.where(parallel, 1.0, denom)
+                t = (ac[:, 0] * cd[:, 1] - ac[:, 1] * cd[:, 0]) / safe_d
+                u = (ac[:, 0] * ab[1] - ac[:, 1] * ab[0]) / safe_d
+                # Ignore exact contact right at endpoint a when stepping away.
+                hits = (~parallel) & (t > 1e-6) & (t < 1.0 - 1e-9) & (u >= -1e-9) & (u <= 1.0 + 1e-9)
+                if np.any(hits):
+                    return False
+        for p in self.room.pillars:
+            c = np.array([p.x, p.y])
+            ab = b - a
+            ab2 = float(np.dot(ab, ab))
+            t = 0.0 if ab2 < 1e-12 else float(np.clip(np.dot(c - a, ab) / ab2, 0.0, 1.0))
+            closest = a + t * ab
+            if float(np.linalg.norm(closest - c)) < p.radius - 1e-6:
+                return False
+        return True
 
     def waypoint(self, p):
+        p = np.asarray(p, dtype=float)
         distances = np.linalg.norm(self.points-p, axis=1)
         candidates = np.flatnonzero((distances < self.spacing*2.5) & np.isfinite(self.distance))
         candidates = sorted(candidates, key=lambda i: distances[i]+self.distance[i])
@@ -84,6 +155,21 @@ class Router:
             for _ in range(12):
                 j = self.next[i]
                 if j < 0 or not self.visible(p, self.points[j]):
+                    break
+                target, i = self.points[j], j
+            return target
+        # Near-wall recovery: if compression pushed p inside the conservative
+        # clearance envelope, steer toward the best reachable node with an
+        # unobstructed line of sight (still returning None if walled off).
+        for i in candidates:
+            if not self._clear_line_of_sight(p, self.points[i]):
+                continue
+            if self._clear_line_of_sight(p, self.targets[i]):
+                return self.targets[i]
+            target = self.points[i]
+            for _ in range(12):
+                j = self.next[i]
+                if j < 0 or not self._clear_line_of_sight(p, self.points[j]):
                     break
                 target, i = self.points[j], j
             return target

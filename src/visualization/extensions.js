@@ -265,6 +265,11 @@ function markBuildingDirty() {
   drawBuildingChart(null);
 }
 
+function _safeEsc(value) {
+  if (typeof escHtml === 'function') return escHtml(value);
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function renderBuildingTables() {
   byId('bld-speed').value = bldModel.speed;
   byId('bld-stair').value = bldModel.stair_factor;
@@ -276,41 +281,41 @@ function renderBuildingTables() {
   const nWrap = byId('bld-nodes-table');
   nWrap.innerHTML = `<table class="data-table"><thead><tr><th>ID</th><th>Kind</th><th>Floor</th><th></th></tr></thead><tbody>` +
     bldModel.nodes.map((n, i) => `<tr>
-      <td><input data-t="node" data-i="${i}" data-k="id" value="${n.id}"></td>
+      <td><input data-t="node" data-i="${i}" data-k="id" value="${_safeEsc(n.id)}"></td>
       <td><select data-t="node" data-i="${i}" data-k="kind"><option ${n.kind === 'room' ? 'selected' : ''}>room</option><option ${n.kind === 'stair' ? 'selected' : ''}>stair</option><option ${n.kind === 'safe' ? 'selected' : ''}>safe</option></select></td>
-      <td><input type="number" data-t="node" data-i="${i}" data-k="floor" value="${n.floor}"></td>
-      <td><button type="button" class="mini-btn" data-del="nodes" data-i="${i}">×</button></td>
+      <td><input type="number" data-t="node" data-i="${i}" data-k="floor" value="${_safeEsc(n.floor)}"></td>
+      <td><button type="button" class="mini-btn" data-del="nodes" data-i="${i}" aria-label="Delete node">×</button></td>
     </tr>`).join('') + `</tbody></table>`;
 
   // Links
   const lWrap = byId('bld-links-table');
   lWrap.innerHTML = `<table class="data-table"><thead><tr><th>From</th><th>To</th><th>Kind</th><th>Len (m)</th><th>Cap (/s)</th><th></th></tr></thead><tbody>` +
     bldModel.links.map((l, i) => `<tr>
-      <td><input data-t="link" data-i="${i}" data-k="from" value="${l.from}"></td>
-      <td><input data-t="link" data-i="${i}" data-k="to" value="${l.to}"></td>
+      <td><input data-t="link" data-i="${i}" data-k="from" value="${_safeEsc(l.from)}"></td>
+      <td><input data-t="link" data-i="${i}" data-k="to" value="${_safeEsc(l.to)}"></td>
       <td><select data-t="link" data-i="${i}" data-k="kind"><option ${l.kind === 'corridor' ? 'selected' : ''}>corridor</option><option ${l.kind === 'stair' ? 'selected' : ''}>stair</option></select></td>
-      <td><input type="number" step="0.5" data-t="link" data-i="${i}" data-k="length" value="${l.length}"></td>
-      <td><input type="number" step="0.1" data-t="link" data-i="${i}" data-k="capacity" value="${l.capacity}"></td>
-      <td><button type="button" class="mini-btn" data-del="links" data-i="${i}">×</button></td>
+      <td><input type="number" step="0.5" data-t="link" data-i="${i}" data-k="length" value="${_safeEsc(l.length)}"></td>
+      <td><input type="number" step="0.1" data-t="link" data-i="${i}" data-k="capacity" value="${_safeEsc(l.capacity)}"></td>
+      <td><button type="button" class="mini-btn" data-del="links" data-i="${i}" aria-label="Delete link">×</button></td>
     </tr>`).join('') + `</tbody></table>`;
 
   // Populations
   const pWrap = byId('bld-pops-table');
   pWrap.innerHTML = `<table class="data-table"><thead><tr><th>Node</th><th>Count</th><th></th></tr></thead><tbody>` +
     bldModel.populations.map((p, i) => `<tr>
-      <td><input data-t="pop" data-i="${i}" data-k="node" value="${p.node}"></td>
-      <td><input type="number" min="0" step="1" data-t="pop" data-i="${i}" data-k="count" value="${p.count}"></td>
-      <td><button type="button" class="mini-btn" data-del="populations" data-i="${i}">×</button></td>
+      <td><input data-t="pop" data-i="${i}" data-k="node" value="${_safeEsc(p.node)}"></td>
+      <td><input type="number" min="0" step="1" data-t="pop" data-i="${i}" data-k="count" value="${_safeEsc(p.count)}"></td>
+      <td><button type="button" class="mini-btn" data-del="populations" data-i="${i}" aria-label="Delete population">×</button></td>
     </tr>`).join('') + `</tbody></table>`;
 
   // Visibility events
   const vWrap = byId('bld-vis-table');
   vWrap.innerHTML = `<table class="data-table"><thead><tr><th>Node</th><th>Time (s)</th><th>Vis (m)</th><th></th></tr></thead><tbody>` +
     (bldModel.visibility || []).map((v, i) => `<tr>
-      <td><input data-t="vis" data-i="${i}" data-k="node" value="${v.node}"></td>
-      <td><input type="number" min="0" data-t="vis" data-i="${i}" data-k="time" value="${v.time}"></td>
-      <td><input type="number" step="0.5" min="0" data-t="vis" data-i="${i}" data-k="meters" value="${v.meters}"></td>
-      <td><button type="button" class="mini-btn" data-del="visibility" data-i="${i}">×</button></td>
+      <td><input data-t="vis" data-i="${i}" data-k="node" value="${_safeEsc(v.node)}"></td>
+      <td><input type="number" min="0" data-t="vis" data-i="${i}" data-k="time" value="${_safeEsc(v.time)}"></td>
+      <td><input type="number" step="0.5" min="0" data-t="vis" data-i="${i}" data-k="meters" value="${_safeEsc(v.meters)}"></td>
+      <td><button type="button" class="mini-btn" data-del="visibility" data-i="${i}" aria-label="Delete visibility event">×</button></td>
     </tr>`).join('') + `</tbody></table>`;
 
   document.querySelectorAll('#view-building input[data-t], #view-building select[data-t]').forEach(el => {

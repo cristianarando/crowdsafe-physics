@@ -1,0 +1,28 @@
+name: Feature Request
+description: Propose a new capability, workflow improvement, or visualization option
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What research, educational, or engineering need motivates this change?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the expected behavior, CLI/API surface, or UI workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scientific or Architectural Impact
+      description: Does this change force laws, routing, metrics, output schemas, or dependencies?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered

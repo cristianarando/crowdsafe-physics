@@ -44,11 +44,32 @@ def feasible_pillar(values, config):
     if abs(y - room.height / 2) < 0.12 or x - radius < room.width - 3.1 + maximum + 0.05:
         return False
     low, high = room.exit_limits
-    distances = [np.hypot(x-room.width, y-jamb) for jamb in (low, high)]
-    return min(distances) > radius + maximum + 0.05
+    distances = [np.hypot(x - room.width, y - jamb) for jamb in (low, high)]
+    if min(distances) <= radius + maximum + 0.05:
+        return False
+    # Check custom interior wall segments and spawn envelopes when present.
+    if room.interior_segments:
+        from src.physics.geometry import segment_distances
+        segs = np.asarray(room.interior_segments, dtype=float).reshape(-1, 2, 2)
+        d_seg, _, _ = segment_distances(np.array([[x, y]], dtype=float), segs)
+        if np.any(d_seg < radius + 0.05):
+            return False
+    if room.spawn is not None:
+        sx, sy, sw, sh = room.spawn
+        cx = min(max(x, sx), sx + sw)
+        cy = min(max(y, sy), sy + sh)
+        if np.hypot(x - cx, y - cy) < radius + maximum + 0.05:
+            return False
+    for z in room.spawn_zones:
+        cx = min(max(x, z.x), z.x + z.width)
+        cy = min(max(y, z.y), z.y + z.height)
+        if np.hypot(x - cx, y - cy) < radius + maximum + 0.05:
+            return False
+    return True
 
 
-def optimize_pillar(config, seeds=(7, 11), maxiter=3, popsize=5, search_seed=2026):
+def optimize_pillar(config, seeds=(7, 11), maxiter=3, popsize=5, search_seed=2026,
+                    progress=None, cancelled=None):
     r"""Run reproducible SciPy differential evolution and return its full audit.
 
     Mutation mixes population differences; selection retains lower J. Bounds
@@ -60,8 +81,17 @@ def optimize_pillar(config, seeds=(7, 11), maxiter=3, popsize=5, search_seed=202
         raise ValueError("Search needs nonnegative iterations, population multiplier >=2 and seeds.")
     if config.room.pillars:
         raise ValueError("Start optimization from a baseline room without pillars.")
-    baseline = {seed: simulate(replace(config, seed=seed), record=False).metrics for seed in seeds}
+    baseline = {}
+    for seed in seeds:
+        if cancelled is not None and cancelled():
+            return dict(cancelled=True)
+        baseline[seed] = simulate(replace(config, seed=seed), record=False).metrics
     history, cache = [], {}
+    est_total = max(1, (maxiter + 1) * 3 * popsize)
+    cancel_flag = False
+
+    class _CancelledSearch(Exception):
+        pass
 
     def objective(values):
         r"""Evaluate one (3,) design with paired simulations or a constraint penalty.
@@ -69,27 +99,47 @@ def optimize_pillar(config, seeds=(7, 11), maxiter=3, popsize=5, search_seed=202
         Cache exact float tuples to avoid repeating identical costly trajectories.
         Feasible history entries preserve each seed's complete measured metrics.
         """
+        nonlocal cancel_flag
+        if cancelled is not None and cancelled():
+            cancel_flag = True
+            raise _CancelledSearch()
         key = tuple(float(value) for value in values)
         if key in cache:
             return cache[key]
         if not feasible_pillar(values, config):
             history.append(dict(design=list(key), feasible=False, score=1000.0, metrics=[]))
             cache[key] = 1000.0
+            if progress is not None:
+                progress(min(len(history), est_total), est_total)
             return 1000.0
         candidate_room = replace(config.room, pillars=(Pillar(*key),))
-        metrics = [simulate(replace(config, room=candidate_room, seed=seed), record=False).metrics
-                   for seed in seeds]
+        try:
+            metrics = [simulate(replace(config, room=candidate_room, seed=seed), record=False).metrics
+                       for seed in seeds]
+        except ValueError:
+            history.append(dict(design=list(key), feasible=False, score=1000.0, metrics=[]))
+            cache[key] = 1000.0
+            if progress is not None:
+                progress(min(len(history), est_total), est_total)
+            return 1000.0
         score = float(np.mean([fitness(item, baseline[seed]) for item, seed in zip(metrics, seeds)]))
         history.append(dict(design=list(key), feasible=True, score=score, metrics=metrics))
         cache[key] = score
+        if progress is not None:
+            progress(min(len(history), est_total), est_total)
         return score
 
     room = config.room
     bounds = [(room.width - 2.7, room.width - 0.8),
               (room.height / 2 - 1.1, room.height / 2 + 1.1), (0.18, 0.65)]
-    result = differential_evolution(objective, bounds, seed=search_seed, maxiter=maxiter,
-                                    popsize=popsize, polish=False, tol=0.0, atol=0.0,
-                                    updating="immediate", workers=1)
+    try:
+        result = differential_evolution(objective, bounds, seed=search_seed, maxiter=maxiter,
+                                        popsize=popsize, polish=False, tol=0.0, atol=0.0,
+                                        updating="immediate", workers=1)
+    except _CancelledSearch:
+        return dict(cancelled=True, history=history)
+    if cancel_flag:
+        return dict(cancelled=True, history=history)
     feasible = [item for item in history if item["feasible"]]
     if not feasible:
         raise RuntimeError("No feasible design was sampled; increase the search budget.")

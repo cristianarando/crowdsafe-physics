@@ -9,25 +9,38 @@ from src.config import Room
 
 
 def wall_segments(room: Room):
-    r"""Return (W,2,2) segment endpoints in meters, leaving the exit open.
+    r"""Return (W,2,2) segment endpoints in meters, leaving all exits open.
 
-    The right wall is split into two segments. No phantom segment spans the
-    doorway; exact endpoint distances nevertheless repel bodies near jambs.
+    Exterior walls are oriented counter-clockwise (bottom -> right -> top -> left)
+    so the perpendicular fallback ``(-u_y, u_x)/|u|`` points strictly inward on
+    every boundary wall. No phantom segment spans any opening; exact endpoint
+    distances repel bodies near jambs.
     """
     w, h = room.width, room.height
-    low, high = room.exit_limits
     segments = list(room.interior_segments)
-    for side in ('left', 'right', 'top', 'bottom'):
+    for side in ('bottom', 'right', 'top', 'left'):
         length = h if side in ('left', 'right') else w
-        def point(t):
-            return (0 if side == 'left' else w, t) if side in ('left', 'right') else (t, 0 if side == 'bottom' else h)
-        cursor = 0
+        def point(t, s=side):
+            if s == 'bottom':
+                return (t, 0.0)
+            if s == 'right':
+                return (w, t)
+            if s == 'top':
+                return (t, h)
+            return (0.0, t)
+        cursor = 0.0
+        wall_parts = []
         for e in sorted((e for e in room.openings if e.side == side), key=lambda e: e.center):
-            segments.append((point(cursor), point(e.center-e.width/2)))
-            cursor = e.center+e.width/2
-        segments.append((point(cursor), point(length)))
+            wall_parts.append((point(cursor), point(e.center - e.width / 2)))
+            cursor = e.center + e.width / 2
+        wall_parts.append((point(cursor), point(length)))
+        for start, end in wall_parts:
+            if start == end:
+                continue
+            # Reverse top and left so (-u_y, u_x) points inward into [0,W]x[0,H].
+            segments.append((end, start) if side in ('top', 'left') else (start, end))
     # Keep the geometry tensor shape when every boundary is an opening.
-    return np.asarray([segment for segment in segments if segment[0] != segment[1]], dtype=float).reshape(-1, 2, 2)
+    return np.asarray(segments, dtype=float).reshape(-1, 2, 2)
 
 
 def segment_distances(positions, segments):

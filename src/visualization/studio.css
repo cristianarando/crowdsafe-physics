@@ -485,6 +485,12 @@ table.data-table td select { min-width: 78px; }
   font-size: 11px; max-width: 440px; border-radius: 2px;
 }
 
+/* Keyboard accessibility */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 @media (max-width: 1180px) {
   :root { --tree-w: 188px; --prop-w: 256px; }
   .cae-menubar-right select { width: 112px; }

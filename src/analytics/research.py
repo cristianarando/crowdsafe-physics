@@ -1,5 +1,7 @@
 """Bounded research jobs: sampled Pareto search and Saltelli sensitivity."""
+import warnings
 import numpy as np
+from scipy.stats import qmc
 from src.analytics.studies import run_study, METRICS, statistics
 
 
@@ -14,13 +16,21 @@ def sobol_indices(a,b,ab):
 
 
 def sensitivity(request,build,progress,cancelled):
-    rng=np.random.default_rng(request.get('search_seed',2026))
-    fields=list(request['bounds']);n=request.get('samples',8)
-    bounds=np.asarray([request['bounds'][field] for field in fields])
-    a=rng.uniform(bounds[:,0],bounds[:,1],size=(n,len(fields)))
-    b=rng.uniform(bounds[:,0],bounds[:,1],size=(n,len(fields)))
+    search_seed = int(request.get('search_seed', 2026))
+    fields=list(request['bounds']);n=int(request.get('samples',8))
+    d = len(fields)
+    bounds=np.asarray([request['bounds'][field] for field in fields], dtype=float)
+    sampler = qmc.Sobol(d=2 * d, scramble=True, seed=search_seed)
+    if n > 0 and (n & (n - 1)) == 0:
+        unit = sampler.random_base2(m=n.bit_length() - 1)
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            unit = sampler.random(n=n)
+    a = qmc.scale(unit[:, :d], bounds[:, 0], bounds[:, 1])
+    b = qmc.scale(unit[:, d:], bounds[:, 0], bounds[:, 1])
     arrays=[a,b]
-    for column in range(len(fields)):
+    for column in range(d):
         hybrid=a.copy();hybrid[:,column]=b[:,column];arrays.append(hybrid)
     candidates=[dict(request['controls'],**dict(zip(fields,row.tolist()))) for matrix in arrays for row in matrix]
     result=run_study(dict(candidates=candidates,seeds=request['seeds']),build,progress,cancelled)
@@ -28,10 +38,10 @@ def sensitivity(request,build,progress,cancelled):
         return result
     estimates={}
     for metric in ('restricted_mean_evacuation_time','peak_pressure','exposure_agent_seconds'):
-        values=np.array([s['metrics'][metric]['mean'] for s in result['summaries']]).reshape(len(fields)+2,n)
+        values=np.array([s['metrics'][metric]['mean'] for s in result['summaries']]).reshape(d+2,n)
         estimates[metric]=sobol_indices(values[0],values[1],values[2:])
     result.update(kind='sobol',fields=fields,bounds=request['bounds'],samples=n,indices=estimates,
-        note='Saltelli first-order and Jansen total-order Monte Carlo estimates. Small budgets can yield negative or >1 estimates; convergence must be checked. Seeds are common across sample points.')
+        note='Quasi-Monte Carlo Sobol sampling with Saltelli first-order and Jansen total-order estimates. Small budgets can still yield negative or >1 estimates; convergence must be checked. Seeds are common across sample points.')
     return result
 
 
@@ -54,7 +64,8 @@ def design_search(request,build,progress,cancelled):
         pillar=dict(x=float(rng.uniform(room['width']*.65,room['width']*.85)),y=float(rng.uniform(radius+.1,room['height']-radius-.1)),radius=radius)
         candidate=dict(base,room=dict(room,pillars=[pillar]))
         try:
-            for seed in seeds+holdout:
+            # Validate feasibility on training seeds only so holdout seeds never leak into selection.
+            for seed in seeds:
                 build(dict(candidate,seed=seed))
         except (ValueError,TypeError) as error:
             rejected.append(dict(pillar=pillar,error=str(error)));continue
@@ -73,8 +84,6 @@ def design_search(request,build,progress,cancelled):
 
 def evolutionary_search(request, build, progress, cancelled):
     """SciPy Differential Evolution single-pillar search with held-out validation."""
-    from dataclasses import replace as dc_replace
-    from src.config import Pillar
     from src.optimization.pillar_evolver import optimize_pillar
     base = request['controls']
     seeds = request['seeds']
@@ -90,10 +99,13 @@ def evolutionary_search(request, build, progress, cancelled):
     progress(0, 2)
     if cancelled():
         return dict(cancelled=True)
-    search = optimize_pillar(engine.config, seeds=tuple(seeds), maxiter=maxiter,
-                             popsize=popsize, search_seed=search_seed)
-    progress(1, 2)
-    if cancelled():
+    search = optimize_pillar(
+        engine.config, seeds=tuple(seeds), maxiter=maxiter,
+        popsize=popsize, search_seed=search_seed,
+        progress=lambda done, total: progress(done, max(total, 1) + 1),
+        cancelled=cancelled,
+    )
+    if search.get('cancelled') or cancelled():
         return dict(cancelled=True)
     room_dict = engine.config.to_dict()['room']
     pillar = search['pillar']
@@ -126,7 +138,7 @@ def evolutionary_search(request, build, progress, cancelled):
 
 
 def monte_carlo(request,build,progress,cancelled):
-    rows=[];trace=[];minimum=request.get('minimum',4);tolerance=request.get('half_width',.5)
+    rows=[];trace=[];minimum=request.get('minimum',4);tolerance=request.get('half_width',.5);half=None
     for i,seed in enumerate(request['seeds']):
         result=run_study(dict(candidates=[request['controls']],seeds=[seed]),build,lambda *args:None,cancelled)
         if result.get('cancelled'):return dict(cancelled=True,runs=rows)

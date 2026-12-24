@@ -12,21 +12,25 @@ remain available; navigation reuses the same DOM nodes and WebSocket session.
 | HERMES Validation | Dual-protocol HERMES benchmark (causal RMSE + macroscopic Q(b) flow), RMET calibration with parity plot |
 | Network Solver | Multi-floor schematic diagram, editable Node/Link/Population/Visibility tables, building presets, evacuation curves |
 
-Start, Pause and Reset remain in the top bar. The bottom status bar shows the
-live run and background study progress even when another workspace is open.
-Switching workspace does not pause, restart or reconfigure a simulation. Apply
-buttons still explicitly reset their respective run settings or geometry.
+The top bar houses mode tabs and **Run** (`Play`), **Pause**, **Step**, and
+**Reset** transport controls. The bottom status bar shows live run state and
+background study progress even when another workspace is open. Switching mode
+tabs does not pause, restart, or reconfigure a simulation. Apply buttons still
+explicitly reset their respective run settings or geometry.
 
-The left menu can collapse to icons on desktop; its preference is saved locally.
-On small screens it becomes a drawer that closes after choosing a workspace.
-The Inspector button hides or restores the settings panel. At tablet/mobile
-widths the inspector opens as a side drawer. Settings use tabs and expandable
-Timing, Import/export and Numerical diagnostics groups.
+Dock toggle buttons (`Tree`, `Plots`, `Props`) collapse or restore the left
+Model Explorer tree, bottom transient plot dock, and right Properties panel.
+**Paper** toggles Paper Light vs. Graphite Dark themes. On narrower screens, the
+layout adapts cleanly to a single-column scroll view for the CAD editor and
+secondary study panels.
 
-Find a tool (Ctrl+K, or Command+K where supported by the host browser) searches
-both workspaces and nested tools. Arrow keys navigate tab lists; Escape closes
-native dialogs or mobile drawers. Direct links such as #scenario,
-#experiments/results and #evidence/calibration work with browser history.
+**Cmd** (`Ctrl+K`, or `Command+K` on macOS) searches modes, presets, and tools.
+Left/Right/Home/End arrow keys navigate both top mode tabs and nested tab
+lists. Escape closes the finder dialog. Direct hash links such as `#scenario`,
+`#experiments`, `#evidence`, and `#building` work with browser history.
+
+The scalar toolbar offers **Standard**, **Viridis**, and **Cividis**
+colorblind-safe colormaps (persisted in local browser storage).
 
 Methods, assumptions and verbose numerical output are disclosed on demand.
 Completing a background study does not pull the user away from another task.

@@ -32,7 +32,7 @@ def desired_force(velocities, directions, desired_speed, physics: Physics):
     the pedestrian axis and the two Cartesian components.
     """
     speed = np.asarray(desired_speed)
-    if speed.ndim:
+    if speed.ndim == 1:
         speed = speed[:, None]
     return physics.mass * (speed * directions - velocities) / physics.tau
 
@@ -58,6 +58,7 @@ def pair_forces(positions, velocities, radii, physics: Physics, directions=None)
     n = len(positions)
     orientation = np.sign(np.arange(n)[:, None] - np.arange(n)[None, :])
     normal[..., 0] = np.where(distance < 1e-12, orientation, normal[..., 0])
+    normal[..., 1] = np.where(distance < 1e-12, 0.0, normal[..., 1])
     tangent = np.stack((-normal[..., 1], normal[..., 0]), axis=2)
     signed_overlap = radii[:, None] + radii[None, :] - distance
     overlap = np.maximum(signed_overlap, 0.0)
@@ -68,7 +69,10 @@ def pair_forces(positions, velocities, radii, physics: Physics, directions=None)
     social = physics.A * np.exp(np.clip(signed_overlap / physics.B, -745, 50))
     if directions is not None and physics.anisotropy_lambda < 1.0 and n > 0:
         # Unit vector from receiver i toward source j is -normal[i, j].
-        cos_phi = -np.sum(normal * directions[:, None, :], axis=2)
+        dir_arr = np.asarray(directions, dtype=float)
+        dir_norm = np.linalg.norm(dir_arr, axis=1, keepdims=True)
+        unit_dir = np.where(dir_norm > 1e-12, dir_arr / np.maximum(dir_norm, 1e-12), 0.0)
+        cos_phi = np.clip(-np.sum(normal * unit_dir[:, None, :], axis=2), -1.0, 1.0)
         lam = physics.anisotropy_lambda
         vision_weight = lam + (1.0 - lam) * 0.5 * (1.0 + cos_phi)
         np.fill_diagonal(vision_weight, 0.0)
@@ -91,7 +95,16 @@ def boundary_forces(positions, velocities, radii, room: Room, physics: Physics):
     Distances broadcast (N,W) against radii[:,None]; summing axis 1 yields
     the (N,2) resultant, while retaining loads enables boundary pressure.
     """
-    distance, normal, _ = segment_distances(positions, wall_segments(room))
+    distance, normal, closest = segment_distances(positions, wall_segments(room))
+    n_agents, n_segs = distance.shape
+    # Avoid double-counting repulsion/elastic/friction when two segments meet at
+    # the exact same vertex endpoint (e.g. L/T-junctions of interior baffles).
+    if n_agents > 0 and n_segs > 1:
+        diff2 = np.sum((closest[:, :, None, :] - closest[:, None, :, :]) ** 2, axis=3)
+        earlier = np.tril(np.ones((n_segs, n_segs), dtype=bool), k=-1)
+        dup_mask = np.any((diff2 < 1e-18) & earlier[None, :, :], axis=2) & (distance > 1e-12)
+    else:
+        dup_mask = np.zeros((n_agents, n_segs), dtype=bool)
     for pillar in room.pillars:
         delta = positions - np.array([pillar.x, pillar.y])
         norm = np.linalg.norm(delta, axis=1)
@@ -99,10 +112,13 @@ def boundary_forces(positions, velocities, radii, room: Room, physics: Physics):
         direction[norm < 1e-12] = [1.0, 0.0]
         distance = np.concatenate((distance, (norm - pillar.radius)[:, None]), axis=1)
         normal = np.concatenate((normal, direction[:, None, :]), axis=1)
+        dup_mask = np.concatenate((dup_mask, np.zeros((n_agents, 1), dtype=bool)), axis=1)
     tangent = np.stack((-normal[..., 1], normal[..., 0]), axis=2)
     signed_overlap = radii[:, None] - distance
     overlap = np.maximum(signed_overlap, 0.0)
     load = physics.A * np.exp(np.clip(signed_overlap / physics.B, -745, 50)) + physics.k * overlap
+    load = np.where(dup_mask, 0.0, load)
+    overlap = np.where(dup_mask, 0.0, overlap)
     sliding = np.sum(velocities[:, None, :] * tangent, axis=2)
     force = load[..., None] * normal - (physics.kappa * overlap * sliding)[..., None] * tangent
     return force.sum(axis=1), load

@@ -161,9 +161,10 @@ Helbing, D., Farkas, I., & Vicsek, T. (2000). *Simulating dynamical features of 
 
 Code and documentation are available under the [MIT license](LICENSE). Citation metadata is in [CITATION.cff](CITATION.cff). This repository is an independently implemented research artifact and does not claim exact reproduction of every experiment in the original paper.
 '''
+    report_date = summary.get("generated_date", "Archived synthetic benchmark")
     paper = rf'''# Mitigating the Faster-is-Slower Effect and Crushing Pressures in Bottleneck Evacuations via Evolutionary Obstacle Optimization
 
-**CrowdSafe-Physics contributors · Reproducible computational research manuscript · 26 October 2026**
+**CrowdSafe-Physics contributors · Reproducible computational research manuscript · {report_date}**
 
 This manuscript reports the archived numerical experiment. It is not peer reviewed, clinically validated, or a building-design certification. “Crushing pressure” below denotes a two-dimensional normal-force-per-circumference proxy, not measured tissue stress.
 
@@ -306,16 +307,50 @@ The complete source, tests, documentation, recorded benchmark data, candidate au
     notice = "> Generated historical benchmark report. For current installation and studio usage, see [README.md](README.md). Archived values may predate steering revisions.\n\n"
     (destination / "BENCHMARK_REPORT.md").write_text(notice + readme, encoding="utf-8")
     (destination / "PAPER.md").write_text(paper, encoding="utf-8")
+    update_tutorial_index(destination)
+    return str(destination / "BENCHMARK_REPORT.md"), str(destination / "PAPER.md")
+
+
+INDEXED_MODULES = (
+    "src/config.py",
+    "src/physics/geometry.py",
+    "src/physics/forces.py",
+    "src/physics/integrator.py",
+    "src/physics/routing.py",
+    "src/analytics/telemetry.py",
+    "src/analytics/voronoi.py",
+    "src/analytics/arch_detector.py",
+    "src/analytics/studies.py",
+    "src/analytics/research.py",
+    "src/simulation.py",
+    "src/optimization/pillar_evolver.py",
+    "src/empirical.py",
+    "src/building.py",
+)
+
+
+def update_tutorial_index(repository="."):
+    r"""Regenerate the AST source-line index in MATH_AND_PHYSICS_TUTORIAL.md."""
+    destination = Path(repository)
     tutorial = destination / "MATH_AND_PHYSICS_TUTORIAL.md"
     body = tutorial.read_text(encoding="utf-8").split("\n## Exact source-line index")[0]
-    index = ["\n## Exact source-line index\n", "The links below are generated from the current Python AST. Each points to the definition whose docstring explains the equation, units, and array shapes.\n", "| Module | Function or method | Source line |", "|---|---|---:|"]
-    for relative in ("src/config.py", "src/physics/geometry.py", "src/physics/forces.py", "src/physics/integrator.py", "src/analytics/telemetry.py", "src/analytics/arch_detector.py", "src/simulation.py", "src/optimization/pillar_evolver.py"):
+    index = [
+        "\n## Exact source-line index\n",
+        "The links below are generated from the current Python AST in source order. Each points to the definition whose docstring explains the equation, units, and array shapes.\n",
+        "| Module | Function or method | Source line |",
+        "|---|---|---:|",
+    ]
+    for relative in INDEXED_MODULES:
         tree = ast.parse((destination / relative).read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
+        for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 index.append(f"| `{relative}` | `{node.name}` | [L{node.lineno}]({relative}#L{node.lineno}) |")
-    tutorial.write_text(body + "\n".join(index) + "\n", encoding="utf-8")
-    return str(destination / "BENCHMARK_REPORT.md"), str(destination / "PAPER.md")
+            elif isinstance(node, ast.ClassDef):
+                for item in node.body:
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        index.append(f"| `{relative}` | `{node.name}.{item.name}` | [L{item.lineno}]({relative}#L{item.lineno}) |")
+    tutorial.write_text(body.rstrip() + "\n" + "\n".join(index) + "\n", encoding="utf-8")
+    return str(tutorial)
 
 
 if __name__ == "__main__":

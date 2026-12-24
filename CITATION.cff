@@ -1,12 +1,29 @@
 cff-version: 1.2.0
-message: "Please cite the original HFV article and this software when using the repository."
+message: "If you use CrowdSafe-Physics in research or teaching, please cite both this software and the underlying Helbing, Farkas & Vicsek (2000) paper."
 title: "CrowdSafe-Physics"
-version: 0.1.0
-date-released: 2026-10-26
+version: 0.3.0
+date-released: 2026-12-23
 type: software
 license: MIT
+repository-code: "https://github.com/cristianarando/crowdsafe-physics"
+url: "https://github.com/cristianarando/crowdsafe-physics"
+abstract: >-
+  An open-source, SI-unit research workbench and Python simulation engine for
+  pedestrian dynamics and bottleneck evacuation experiments using the
+  Helbing-Farkas-Vicsek social force model, optional angular vision weighting,
+  bounded Voronoi density, reproducible parametric studies, and dual-protocol
+  HERMES empirical evaluation.
+keywords:
+  - pedestrian-dynamics
+  - social-force-model
+  - evacuation-simulation
+  - scientific-computing
+  - reproducibility
+  - hermes-dataset
 authors:
-  - name: "CrowdSafe-Physics contributors"
+  - family-names: Arando
+    given-names: Cristian
+    alias: cristianarando
 references:
   - type: article
     title: "Simulating dynamical features of escape panic"
@@ -23,3 +40,19 @@ references:
     end: 490
     year: 2000
     doi: 10.1038/35035023
+  - type: dataset
+    title: "HERMES bottleneck experiment"
+    authors:
+      - family-names: Seyfried
+        given-names: Armin
+      - family-names: Boltes
+        given-names: Maik
+      - family-names: Holl
+        given-names: Stefan
+      - family-names: Rupprecht
+        given-names: Tobias
+      - family-names: Winkens
+        given-names: Andreas
+    year: 2009
+    doi: 10.34735/ped.2009.6
+    license: CC-BY-4.0

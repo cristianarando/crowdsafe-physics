@@ -89,25 +89,45 @@ def compute_voronoi_cells(
     min_area = math.pi * 0.15 * 0.15
 
     def fallback() -> tuple[np.ndarray, np.ndarray, list[list[list[float]]]]:
-        dens = local_crowd_densities(pos, room_width, room_height, kernel_radius=min(max_radius, 1.0))
-        areas = np.maximum(1.0 / np.maximum(dens, 1e-6), min_area)
+        cap_r = min(max_radius, 0.75)
+        areas = np.zeros(n, dtype=float)
         polys: list[list[list[float]]] = []
-        if include_polygons:
-            for cx, cy in pos:
-                cap = _octagonal_cap(float(cx), float(cy), min(max_radius, 0.75), room_width, room_height)
+        for idx, (cx, cy) in enumerate(pos):
+            cap = _octagonal_cap(float(cx), float(cy), cap_r, room_width, room_height)
+            area = _polygon_area(cap)
+            if area < min_area:
+                # Mid-exit point outside room: use an unclipped octagon cap.
+                cap = [
+                    (float(cx) + cap_r * math.cos(k * math.pi / 4.0), float(cy) + cap_r * math.sin(k * math.pi / 4.0))
+                    for k in range(8)
+                ]
+                area = max(_polygon_area(cap), min_area)
+            areas[idx] = area
+            if include_polygons:
                 polys.append([[round(px, 3), round(py, 3)] for px, py in cap])
+        dens = 1.0 / np.maximum(areas, min_area)
         return dens, areas, polys
 
-    if n < 4:
+    inside_mask = (
+        (pos[:, 0] > 1e-6) & (pos[:, 0] < room_width - 1e-6)
+        & (pos[:, 1] > 1e-6) & (pos[:, 1] < room_height - 1e-6)
+    )
+    interior_indices = np.flatnonzero(inside_mask)
+    outside_indices = np.flatnonzero(~inside_mask)
+    n_in = len(interior_indices)
+
+    if n_in < 4:
         return fallback()
 
-    # Mirror sites across all 4 walls so interior cells are strictly bounded.
+    # Mirror ONLY interior sites across all 4 walls so mid-exit agents outside
+    # [0, W] x [0, H] never create ghost mirrors inside the room.
+    pos_in = pos[interior_indices]
     mirrored = np.vstack([
-        pos,
-        np.column_stack([-pos[:, 0], pos[:, 1]]),
-        np.column_stack([2.0 * room_width - pos[:, 0], pos[:, 1]]),
-        np.column_stack([pos[:, 0], -pos[:, 1]]),
-        np.column_stack([pos[:, 0], 2.0 * room_height - pos[:, 1]]),
+        pos_in,
+        np.column_stack([-pos_in[:, 0], pos_in[:, 1]]),
+        np.column_stack([2.0 * room_width - pos_in[:, 0], pos_in[:, 1]]),
+        np.column_stack([pos_in[:, 0], -pos_in[:, 1]]),
+        np.column_stack([pos_in[:, 0], 2.0 * room_height - pos_in[:, 1]]),
     ])
 
     try:
@@ -116,17 +136,17 @@ def compute_voronoi_cells(
         return fallback()
 
     areas = np.zeros(n, dtype=float)
-    polys: list[list[list[float]]] = []
+    polys_map: dict[int, list[list[float]]] = {}
     half_planes_oct = [
         (math.cos(k * math.pi / 4.0), math.sin(k * math.pi / 4.0)) for k in range(8)
     ]
     cap_dist = max_radius * math.cos(math.pi / 8.0)
 
-    for i in range(n):
-        reg_idx = vor.point_region[i]
+    for local_i, orig_i in enumerate(interior_indices):
+        reg_idx = vor.point_region[local_i]
         verts_idx = vor.regions[reg_idx] if reg_idx >= 0 else []
+        cx, cy = float(pos[orig_i, 0]), float(pos[orig_i, 1])
         if not verts_idx or -1 in verts_idx:
-            cx, cy = float(pos[i, 0]), float(pos[i, 1])
             poly = _octagonal_cap(cx, cy, max_radius, room_width, room_height)
         else:
             poly = [(float(vor.vertices[v, 0]), float(vor.vertices[v, 1])) for v in verts_idx]
@@ -134,16 +154,27 @@ def compute_voronoi_cells(
             poly = _clip_polygon_halfplane(poly, 1.0, 0.0, room_width)
             poly = _clip_polygon_halfplane(poly, 0.0, -1.0, 0.0)
             poly = _clip_polygon_halfplane(poly, 0.0, 1.0, room_height)
-            cx, cy = float(pos[i, 0]), float(pos[i, 1])
             for nx, ny in half_planes_oct:
                 poly = _clip_polygon_halfplane(poly, nx, ny, nx * cx + ny * cy + cap_dist)
-        area = _polygon_area(poly)
-        if area < min_area:
-            area = min_area
-        areas[i] = area
+        area = max(_polygon_area(poly), min_area)
+        areas[orig_i] = area
         if include_polygons:
-            polys.append([[round(px, 3), round(py, 3)] for px, py in poly])
+            polys_map[int(orig_i)] = [[round(px, 3), round(py, 3)] for px, py in poly]
 
+    # Mid-exit / on-boundary agents receive an unclipped local octagon cap so
+    # exiting agents never suffer a spurious 14+ ped/m² clipped-cell spike.
+    out_r = min(max_radius, 0.75)
+    for orig_i in outside_indices:
+        cx, cy = float(pos[orig_i, 0]), float(pos[orig_i, 1])
+        poly = [
+            (cx + out_r * math.cos(k * math.pi / 4.0), cy + out_r * math.sin(k * math.pi / 4.0))
+            for k in range(8)
+        ]
+        areas[orig_i] = max(_polygon_area(poly), min_area)
+        if include_polygons:
+            polys_map[int(orig_i)] = [[round(px, 3), round(py, 3)] for px, py in poly]
+
+    polys = [polys_map[i] for i in range(n)] if include_polygons else []
     densities = 1.0 / np.maximum(areas, min_area)
     return densities, areas, polys
 

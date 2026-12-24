@@ -16,11 +16,22 @@ def pareto_front(summaries):
     """Nondominated sampled designs: minimize RMET, peak load and exposure.
 
     This ranks measured candidate means, not confidence bounds. It does not
-    establish optimality beyond the supplied candidate set.
+    establish optimality beyond the supplied candidate set. Entries with
+    missing (None) or nonfinite objective values are excluded safely.
     """
     keys = ('restricted_mean_evacuation_time', 'peak_pressure', 'exposure_agent_seconds')
-    points = np.asarray([[s['metrics'][key]['mean'] for key in keys] for s in summaries])
-    return [i for i, point in enumerate(points) if not any(np.all(other <= point) and np.any(other < point) for other in points)]
+    valid_indices, rows = [], []
+    for idx, s in enumerate(summaries):
+        vals = [s['metrics'][key]['mean'] for key in keys]
+        if any(v is None or not math.isfinite(float(v)) for v in vals):
+            continue
+        valid_indices.append(idx)
+        rows.append([float(v) for v in vals])
+    if not rows:
+        return []
+    points = np.asarray(rows, dtype=float)
+    return [valid_indices[i] for i, point in enumerate(points)
+            if not any(np.all(other <= point) and np.any(other < point) for other in points)]
 
 
 def statistics(values):
@@ -38,6 +49,9 @@ def run_study(request, build_engine, progress, cancelled):
     """Run candidates with common seeds; exclude unobserved T90 explicitly."""
     seeds = request['seeds']
     candidates = request['candidates']
+    if not candidates or not seeds:
+        return dict(cancelled=False, runs=[], summaries=[], paired=[], pareto_candidates=[])
+    validate_horizons([c.get('duration', 120.0) for c in candidates])
     rows = []
     horizons = set()
     total = len(seeds)*len(candidates)
@@ -88,21 +102,26 @@ def calibrate(request, build_engine, progress, cancelled):
         predictions = []
         for record in records:
             if cancelled():
-                raise ValueError('Calibration cancelled.')
+                return None
             engine, _ = build_engine(dict(request['controls'], speed=speed, seed=record['seed']))
             while not engine.done:
                 if cancelled():
-                    raise ValueError('Calibration cancelled.')
+                    return None
                 engine.step()
             predicted = engine.result().metrics['restricted_mean_evacuation_time']
             errors.append((predicted-record['rmet'])**2)
             predictions.append(dict(seed=record['seed'], observed=record['rmet'], predicted=predicted))
         return dict(rmse=math.sqrt(sum(errors)/len(errors)), predictions=predictions)
     for i, speed in enumerate(request['speeds']):
-        history.append(dict(speed=speed, training=evaluate(speed,train)))
+        res = evaluate(speed, train)
+        if res is None:
+            return dict(cancelled=True)
+        history.append(dict(speed=speed, training=res))
         progress(i+1,len(request['speeds'])+1)
     best = min(history,key=lambda row:row['training']['rmse'])
     validation = evaluate(best['speed'],holdout)
+    if validation is None:
+        return dict(cancelled=True)
     progress(len(request['speeds'])+1,len(request['speeds'])+1)
     return dict(schema_version=1, model_revision='population-grid-v3', fitted_parameter='desired_speed',
                 selected_speed=best['speed'], history=history, validation=validation,

@@ -30,11 +30,13 @@ bottom status bar and live charts retain server context. The A/B canvases use
 nearest recorded times, explicitly shown.
 Export recorded frames before closing the page to preserve them.
 
-Layers: pair normal load (N/m), density in 1 m square counting bins (persons/m²,
-not Voronoi density), velocity vectors (0.4 s vector length), agent trajectories,
-elastic contact links, and sampled time above the reference load. Sampled
-exposure uses received frames and differs from every-step server telemetry.
-The retained recording window bounds path and sampled exposure history.
+Layers: pair normal load (`N/m`), exact boundary-clipped local kernel density
+in `1 m` radius (`persons/m²`), optional bounded **Steffen–Seyfried (2010)
+Voronoi** polygons and personal-space density (`persons/m²`), velocity vectors
+(`0.4 s` vector length), agent trajectories, elastic contact links, virtual
+measurement gates, and sampled time above the reference load. Sampled exposure
+uses received frames and differs from every-step server telemetry. The retained
+recording window bounds path and sampled exposure history.
 
 Save current settings as A and B, enter distinct seeds, then Run experiment.
 Alternatively enter desired-speed values for a sweep of the current settings.

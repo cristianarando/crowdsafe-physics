@@ -131,13 +131,49 @@ def test_cli_presets_command(capsys):
 
 
 def test_causal_samples_uses_no_future_velocity_frames():
-    """Altering frame t+4 must NOT change initial velocity estimate at frame t."""
+    """Altering future frames (> t) must NOT change causal initial positions, velocities, or neighbor set."""
+    from src.empirical import samples as legacy_samples, _hermes_room
     run, rows = next(load_runs())
-    base_sample = next(causal_samples(rows, count=3))
-    pos_b, vel_b, fut_b, val_b, _ = base_sample
-    assert np.isfinite(vel_b).all()
+    _, left, right = _hermes_room(run)
+    oc, ow = 0.5 * (left + right), right - left
+
+    # Pick the exact first chosen frame used by causal_samples(count=3)
+    base_list = list(causal_samples(rows, count=3, opening_center=oc, opening_width=ow))
+    assert base_list
+    pos_b, vel_b, fut_b, val_b, _ = base_list[0]
+    assert np.isfinite(pos_b).all() and np.isfinite(vel_b).all()
     assert pos_b.shape == vel_b.shape == fut_b.shape
     assert val_b.any()
+
+    # Reconstruct the first frame index used by causal_samples
+    from src.empirical import observed_crossings
+    crossings = observed_crossings(rows, line_y=0.0, fps=16.0)
+    all_frames = sorted(int(f) for f in np.unique(rows[:, 1]))
+    lo, hi = all_frames[0] + 4, all_frames[-1] - 8
+    if len(crossings) >= 10:
+        lo = max(lo, int(np.floor(np.quantile(crossings, 0.10) * 16.0)))
+        hi = min(hi, int(np.ceil(np.quantile(crossings, 0.90) * 16.0)))
+    target_frame = int(np.unique(np.linspace(lo, hi, 3, dtype=int))[0])
+
+    # Perturb x-coordinates strictly in the future (target_frame+1 .. target_frame+7).
+    # Keeping y untouched preserves the post-hoc q10-q90 crossing window so the same frame is compared.
+    mutated = rows.copy()
+    future_mask = (mutated[:, 1] > target_frame) & (mutated[:, 1] < target_frame + 8)
+    mutated[future_mask, 2] += 5.0
+    mut_list = list(causal_samples(mutated, count=3, opening_center=oc, opening_width=ow))
+    pos_m, vel_m, _, val_m, _ = mut_list[0]
+
+    np.testing.assert_array_equal(pos_b, pos_m)
+    np.testing.assert_array_equal(vel_b, vel_m)
+    np.testing.assert_array_equal(val_b, val_m)
+
+    # Confirm legacy centered-velocity samples DO leak future frame t+4.
+    legacy_frame = int(np.linspace(all_frames[0] + 4, all_frames[-1] - 8, 8, dtype=int)[0])
+    leg_mut = rows.copy()
+    leg_mut[leg_mut[:, 1] == legacy_frame + 4, 2:4] += 5.0
+    _, leg_vel_b, _, _ = next(legacy_samples(rows, count=8))
+    _, leg_vel_m, _, _ = next(legacy_samples(leg_mut, count=8))
+    assert not np.allclose(leg_vel_b, leg_vel_m)
 
 
 def test_differential_evolution_study_mode():

@@ -1,0 +1,22 @@
+name: Documentation
+description: Report stale anchors, unclear explanations, typos, or missing guides
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: input
+    id: file
+    attributes:
+      label: Document Path or Section
+      placeholder: "docs/USAGE_GUIDE.md"
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: What Is Unclear, Missing, or Incorrect?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested Correction

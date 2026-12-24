@@ -53,20 +53,57 @@ def fruin_level_of_service(density_ped_m2: float) -> str:
     return "F"
 
 
-def _circle_cap_area(distance: np.ndarray, radius: float) -> np.ndarray:
-    r"""Area of a circular segment cut off at distance ``d`` from center."""
-    d = np.clip(distance, 0.0, radius)
-    return radius * radius * np.arccos(d / radius) - d * np.sqrt(np.maximum(0.0, radius * radius - d * d))
+def _first_quadrant_disk_rect_area(a: np.ndarray, b: np.ndarray, radius: float) -> np.ndarray:
+    r"""Exact intersection area of ``[0, a] x [0, b]`` with disk ``x²+y² <= R²``.
+
+    Supports arbitrary nonnegative arrays ``a, b`` via exact analytic integration
+    of ``min(b, sqrt(R² - x²))`` over ``[0, min(a, R)]``.
+    """
+    a_c = np.clip(a, 0.0, radius)
+    b_c = np.clip(b, 0.0, radius)
+    r2 = radius * radius
+    # x_flat is the portion [0, x_flat] where the circle lies above y = b_c.
+    x_flat = np.minimum(a_c, np.sqrt(np.maximum(0.0, r2 - b_c * b_c)))
+    flat_area = b_c * x_flat
+
+    def antideriv(x: np.ndarray) -> np.ndarray:
+        xc = np.clip(x, 0.0, radius)
+        return 0.5 * (xc * np.sqrt(np.maximum(0.0, r2 - xc * xc)) + r2 * np.arcsin(np.clip(xc / radius, -1.0, 1.0)))
+
+    curved_area = antideriv(a_c) - antideriv(x_flat)
+    return np.maximum(0.0, flat_area + curved_area)
+
+
+def _signed_quadrant_area(u: np.ndarray, v: np.ndarray, radius: float) -> np.ndarray:
+    r"""Area of ``[0, u] x [0, v]`` (signed if u or v < 0) intersected with disk(R)."""
+    sign = np.sign(u) * np.sign(v)
+    return sign * _first_quadrant_disk_rect_area(np.abs(u), np.abs(v), radius)
+
+
+def _circle_rectangle_area(px: np.ndarray, py: np.ndarray, w: float, h: float, radius: float) -> np.ndarray:
+    r"""Exact intersection area of disk centered at ``(px, py)`` with ``[0, w] x [0, h]``.
+
+    Handles interior, edge, corner (zero inclusion-exclusion error), and
+    mid-exit agents outside ``[0, w] x [0, h]``.
+    """
+    x1, x2 = -px, w - px
+    y1, y2 = -py, h - py
+    return (
+        _signed_quadrant_area(x2, y2, radius)
+        - _signed_quadrant_area(x1, y2, radius)
+        - _signed_quadrant_area(x2, y1, radius)
+        + _signed_quadrant_area(x1, y1, radius)
+    )
 
 
 def local_crowd_densities(positions: np.ndarray, room_width: float, room_height: float,
                           kernel_radius: float = 1.0) -> np.ndarray:
-    r"""Compute boundary-clipped kernel crowd density (ped/m²) around each agent.
+    r"""Compute exact boundary-clipped kernel crowd density (ped/m²) around each agent.
 
     Uses a circular disk of radius ``kernel_radius`` centered on each agent,
     counting active agents (including self) inside the disk and dividing by
-    the approximate area inside ``[0, W] x [0, H]`` (bounded below by
-    ``0.25 * pi * R^2`` to avoid corner singularities).
+    the exact intersection area with ``[0, W] x [0, H]`` (bounded below to
+    avoid singularities when an agent is mid-exit outside the room).
     """
     pos = np.asarray(positions, dtype=float)
     if len(pos) == 0:
@@ -76,17 +113,10 @@ def local_crowd_densities(positions: np.ndarray, room_width: float, room_height:
     dist_sq = np.sum(diff * diff, axis=2)
     counts = np.sum(dist_sq <= r * r, axis=1).astype(float)
     full_area = math.pi * r * r
-    dx_left = pos[:, 0]
-    dx_right = room_width - pos[:, 0]
-    dy_bottom = pos[:, 1]
-    dy_top = room_height - pos[:, 1]
-    area = (full_area
-            - _circle_cap_area(dx_left, r)
-            - _circle_cap_area(dx_right, r)
-            - _circle_cap_area(dy_bottom, r)
-            - _circle_cap_area(dy_top, r))
-    # Clamp below at a quarter disk (valid corner bound)
-    area = np.maximum(area, 0.25 * full_area)
+    area = _circle_rectangle_area(pos[:, 0], pos[:, 1], float(room_width), float(room_height), r)
+    inside = (pos[:, 0] >= 0.0) & (pos[:, 0] <= room_width) & (pos[:, 1] >= 0.0) & (pos[:, 1] <= room_height)
+    floor_area = np.where(inside, 0.25 * full_area, 0.1 * full_area)
+    area = np.maximum(area, floor_area)
     return counts / area
 
 

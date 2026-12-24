@@ -33,33 +33,41 @@ effects do not establish code compliance or injury prevention.
 
 ## Open experimental data
 
-Data: Forschungszentrum Jülich, HERMES bottleneck, DOI 10.34735/ped.2009.6,
-CC BY 4.0. Raw ZIP and metadata are in data/experimental/hermes. Source files
-are unmodified; loader converts cm to m in memory and uses 16 Hz timestamps.
-Metadata obstacle polygons determine walls. A 0.2 m body radius is assumed.
+Data: Forschungszentrum Jülich, HERMES bottleneck, DOI
+https://doi.org/10.34735/ped.2009.6,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Raw ZIP and metadata
+are in `data/experimental/hermes/`. Source files are unmodified; the loader
+converts cm to m in memory and uses `16 Hz` timestamps.
 
-Reproduce: `.venv\Scripts\python.exe -m src.empirical`.
-It writes outputs/empirical/hermes_report.json and hermes_validation.png.
-Widths 2.4, 3.6 and 5.0 m select desired speed and relaxation time on a 3×3 grid;
-3.0 and 4.4 m are held out. Eight uniformly spaced observation frames per run
-seed 0.5 s ensemble forecasts, integrated in 167 steps. Centered initial velocity
-uses future observations: this is retrospective motion reconstruction, not a
-causal forecasting benchmark. Missing tracks at the camera boundary and assumed
-body size limit interpretation. Samples share individuals and are dependent.
+Reproduce: `crowdsafe empirical` (or `python -m src.empirical`). It writes
+`outputs/empirical/hermes_report.json` and
+`outputs/empirical/hermes_validation.png`.
 
-Observed held-out RMSE: model 0.424/0.408 m, constant velocity 0.071/0.075 m.
-The model fails to outperform this reference. That result is retained, not
-converted into a validation claim. No real contact forces, complete initial
-populations or full evacuation times were measured by this imported dataset.
+The benchmark evaluates three protocols:
+
+- **Protocol A (strictly causal past-only forecast):** Uses `[t-4, t]` backward
+  velocities and past-only crowd membership across `128` steps (`0.5 s`, exact
+  `16 Hz` snapshots). On held-out widths `3.0` / `4.4 m`, calibrated anisotropic
+  SFM obtains `0.223 / 0.213 m` RMSE vs. `0.117 / 0.128 m` for constant
+  velocity (which still outperforms SFM over `0.5 s`).
+- **Protocol B (macroscopic throat-plane `Q(b)`):** Compares 3-seed synthetic
+  bottleneck throat discharge (`y = 6.2 m`, unbiased `(n_mid - 1)/(q80 - q20)`)
+  against observed HERMES discharge (`MAPE 11.66%` across `2.4–5.0 m`).
+- **Legacy retrospective protocol:** Centered `±4` frame velocity (`0.422 /
+  0.408 m` vs. `0.071 / 0.075 m` constant velocity), retained strictly for
+  continuity and audit.
+
+See [EMPIRICAL_FINDINGS.md](EMPIRICAL_FINDINGS.md) for full tables and limits.
 
 ## Building network
 
 The network is a separate model with directed links, lengths (m), capacities
-(persons/s), node floor metadata and population placement. Stair links multiply
-walking speed by stair_factor. Visibility schedules use entries
-`{"node":"lobby","time":30,"meters":5}`. Affected link speed is multiplied by
-visibility/10 in the 1–10 m range; below 1 m it closes. These are explicit user
-assumptions, not a calibrated smoke response. Existing travelers stop on closed
-links. Routes are recalculated from available links; queuing uses deterministic
-population order. No CFD, fire growth, toxicity, density coupling or physical
-contact is included. External visibility time series may be supplied in JSON.
+(persons/s), node floor metadata and population placement. Link admission uses a
+token bucket initialized to `0` tokens (first departure waits `~1/capacity` s),
+and waiting agents depart in FIFO order by `(ready_time, creation_index)`.
+Stair links multiply walking speed by `stair_factor`. Visibility schedules use
+entries `{"node":"lobby","time":30,"meters":5}`. Affected link speed is
+multiplied by `visibility/10` in the `1–10 m` range; below `1 m` it closes.
+Existing travelers stop on closed links. Telemetry logs `in_transit` alongside
+node `occupants` so conservation holds at every row. No CFD, fire growth,
+toxicity, density coupling or physical contact is included.

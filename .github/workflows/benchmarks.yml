@@ -1,0 +1,32 @@
+name: On-demand reproducibility benchmarks
+on:
+  workflow_dispatch:
+    inputs:
+      run_hermes:
+        description: "Recompute HERMES dual-protocol validation report (~5 min)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: Run lightweight laptop reproducibility experiment
+        run: python examples/reproduce_quick.py --output outputs/ci-quick
+      - name: Recompute HERMES empirical validation
+        if: ${{ inputs.run_hermes }}
+        run: python -m src.cli empirical
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reproducibility-outputs
+          path: |
+            outputs/ci-quick/quick_experiment.json
+            outputs/empirical/hermes_report.json
+            outputs/empirical/hermes_validation.png
+          if-no-files-found: ignore

@@ -82,12 +82,15 @@ def run_benchmark(config, output="outputs", seeds=(19, 23, 31), train_seeds=(7, 
     base_stats, optimized_stats = aggregate(baseline), aggregate(optimized)
     paired = []
     for seed, base, opt in zip(seeds, baseline, optimized):
-        paired.append(dict(seed=seed, pressure_reduction_percent=100 * (1-opt.metrics["peak_pressure"]/base.metrics["peak_pressure"]),
-                           mean_pressure_reduction_percent=100 * (1-opt.metrics["mean_pressure"]/base.metrics["mean_pressure"]),
-                           flow_improvement_percent=100 * (opt.metrics["mean_flow_rate"]/base.metrics["mean_flow_rate"]-1)))
-    peak_reduction = 100 * (1-optimized_stats["peak_pressure"]["mean"]/base_stats["peak_pressure"]["mean"])
-    mean_reduction = 100 * (1-optimized_stats["mean_pressure"]["mean"]/base_stats["mean_pressure"]["mean"])
-    flow_change = 100 * (optimized_stats["mean_flow_rate"]["mean"]/base_stats["mean_flow_rate"]["mean"]-1)
+        paired.append(dict(
+            seed=seed,
+            pressure_reduction_percent=100 * (1 - opt.metrics["peak_pressure"] / max(base.metrics["peak_pressure"], 1e-12)),
+            mean_pressure_reduction_percent=100 * (1 - opt.metrics["mean_pressure"] / max(base.metrics["mean_pressure"], 1e-12)),
+            flow_improvement_percent=100 * (opt.metrics["mean_flow_rate"] / max(base.metrics["mean_flow_rate"], 1e-12) - 1),
+        ))
+    peak_reduction = 100 * (1 - optimized_stats["peak_pressure"]["mean"] / max(base_stats["peak_pressure"]["mean"], 1e-12))
+    mean_reduction = 100 * (1 - optimized_stats["mean_pressure"]["mean"] / max(base_stats["mean_pressure"]["mean"], 1e-12))
+    flow_change = 100 * (optimized_stats["mean_flow_rate"]["mean"] / max(base_stats["mean_flow_rate"]["mean"], 1e-12) - 1)
     convergence = {}
     for name, room, reference in (("baseline", config.room, baseline[0]),
                                    ("optimized", selected_room, optimized[0])):

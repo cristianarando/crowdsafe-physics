@@ -10,7 +10,7 @@ $$m_i\frac{d\mathbf v_i}{dt}=\mathbf f_i^0+\sum_{j\ne i}\mathbf f_{ij}+\sum_W\ma
 
 The repository assumes a common mass of 80 kg, while radii are sampled uniformly from 0.28 to 0.32 m. A shared mass is an explicit specialization of the heterogeneous equation. `Simulation.positions` and `.velocities` have shape `(N,2)`; `.radii` has shape `(N,)`. Row i describes one body. `ForceResult.total` has shape `(N,2)` and units Newtons. Dividing by mass produces acceleration.
 
-Initial positions come from a separated jittered lattice rather than an already compressed packing. `initial_state` uses a local seeded generator, so it does not alter global NumPy random state. Baseline and obstacle designs use the same people, radii, and positions for each seed. This paired design reduces noise from unrelated initial states.
+Initial positions come from a separated jittered lattice rather than an already compressed packing. `initial_state` uses a local seeded generator, so it does not alter global NumPy random state. For the default legacy upstream lattice, baseline and obstacle designs share identical people, radii, and positions for each seed (reducing noise from unrelated initial states). When custom `spawn`, `spawn_zones`, or `poisson` blue-noise placement is used, obstacles overlapping the spawn envelope can alter placement.
 
 The evolving arrays contain only active bodies. Stable integer IDs distinguish pedestrian identity from the current row index after exits. No wall or pillar is represented as a massive moving pedestrian: boundaries are stationary force sources with their own exact geometry.
 
@@ -36,7 +36,7 @@ physics.mass * (desired_speed * directions - velocities) / physics.tau
 
 ### Local steering around a pillar
 
-The basic target is a point 1 m beyond the center of the exit. `desired_directions` constructs a forward unit vector toward this target and a perpendicular transverse vector. It projects the pillar's relative center into these two axes to determine whether the circle is ahead and which side is closer.
+The default legacy target clips each pedestrian's lateral coordinate onto the exit aperture on the wall plane (`x = W`) while inside the room (`x < W - 0.05`), and extends downstream to `x = W + 1.0` once at or past the plane so approaches outside the opening do not cut across jambs. `desired_directions` constructs a forward unit vector toward this target and a perpendicular transverse vector. It projects the pillar's relative center into these two axes to determine whether the circle is ahead and which side is closer.
 
 A smooth weight combines a Gaussian-like lateral gate, a hyperbolic-tangent upstream gate, and decay for distant obstacles. A transverse target displacement encourages going around the circle before compression is necessary. Finally, target-minus-position is normalized row by row. There is a tiny deterministic side choice on the exact centerline, where geometric symmetry supplies no preferred route.
 
@@ -100,7 +100,7 @@ $$\mathbf f_{ij}^{friction}\cdot\mathbf v_i+
 \mathbf f_{ji}^{friction}\cdot\mathbf v_j
 =-\kappa h_{ij}(\Delta v_{ji}^{t})^2\leq0.$$
 
-The tests independently check this sign and Newton's third law. Total crowd momentum is not conserved because driving and walls are external forces. Mechanical energy is not conserved because driving injects energy and friction dissipates it.
+The tests independently check this sign and Newton's third law in the isotropic case (`anisotropy_lambda = 1.0`). When `anisotropy_lambda < 1.0`, the optional Johansson–Helbing–Shukla (2007) angular factor `w = lambda + (1 - lambda) * (1 + cos(phi_ij)) / 2` (with `cos(phi_ij)` clipped to `[-1, 1]` using the receiver's desired/routed unit heading) weights **only** the psychological exponential social term; physical elastic compression and sliding friction remain strictly reciprocal. Total crowd momentum is not conserved because driving and walls are external forces. Mechanical energy is not conserved because driving injects energy and friction dissipates it.
 
 ## 5. Exact walls and circles
 
@@ -194,45 +194,105 @@ Start with `config.py`, then `geometry.py`, `forces.py`, `integrator.py`, and `s
 
 Useful research extensions include heterogeneous mass and desired speed, empirical trajectory calibration, multiple exits with navigation fields, contact-pressure validation, larger independent seed ensembles, and sensitivity to steering and friction. Each extension should preserve its exact configuration in artifacts and add a test based on a physical invariant or independent analytic result.
 
+## 13. v0.3 extensions: routing, Voronoi density, SFPE metrics & gates
+
+- **Clearance-aware grid routing (`src/physics/routing.py`):** Rooms with explicit `exits`, `interior_segments`, `congestion_weight`, or `cohesion` build an 8-neighbor Dijkstra field at `0.25 m` spacing with shared maximum-radius clearance. A near-wall line-of-sight fallback prevents agents pushed inside the clearance margin from stalling at zero heading.
+- **Exact kernel density & bounded Voronoi (`src/analytics/telemetry.py`, `src/analytics/voronoi.py`):** `local_crowd_densities` uses closed-form circle–rectangle intersection area. `compute_voronoi_cells` mirrors interior sites across all four walls (excluding mid-exit sites outside `[0, W] × [0, H]` to prevent ghost-mirror spikes) and clips cells to an octagon of radius `max_radius`.
+- **SFPE/Fruin metrics & instrumentation:** `Telemetry` exports `t50`, `t90`, `t95`, `specific_flow_rate` (`ped/(m·s)`), `peak_density`, and Fruin (1971) LoS `A–F`. Virtual `MeasurementLine` gates track both unsigned `count` and signed `net_count`, and `MeasurementArea` ROIs feed live Fundamental Diagram plots against Weidmann (1993).
+- **Multi-floor network solver (`src/building.py`):** Separate directed capacity/visibility model reporting `in_transit` conservation alongside node `occupants` with FIFO merge dispatch.
+
 ## Exact source-line index
 
-The links below are generated from the current Python AST. Each points to the definition whose docstring explains the equation, units, and array shapes.
+The links below are generated from the current Python AST in source order. Each points to the definition whose docstring explains the equation, units, and array shapes.
 
 | Module | Function or method | Source line |
 |---|---|---:|
-| `src/config.py` | `room_from_dict` | [L134](src/config.py#L134) |
-| `src/config.py` | `__post_init__` | [L32](src/config.py#L32) |
-| `src/config.py` | `__post_init__` | [L54](src/config.py#L54) |
-| `src/config.py` | `__post_init__` | [L74](src/config.py#L74) |
-| `src/config.py` | `exit_limits` | [L91](src/config.py#L91) |
-| `src/config.py` | `__post_init__` | [L113](src/config.py#L113) |
-| `src/config.py` | `to_dict` | [L129](src/config.py#L129) |
+| `src/config.py` | `Physics.__post_init__` | [L33](src/config.py#L33) |
+| `src/config.py` | `Pillar.__post_init__` | [L57](src/config.py#L57) |
+| `src/config.py` | `Exit.__post_init__` | [L69](src/config.py#L69) |
+| `src/config.py` | `SpawnZone.__post_init__` | [L85](src/config.py#L85) |
+| `src/config.py` | `MeasurementLine.__post_init__` | [L103](src/config.py#L103) |
+| `src/config.py` | `MeasurementArea.__post_init__` | [L119](src/config.py#L119) |
+| `src/config.py` | `Room.openings` | [L147](src/config.py#L147) |
+| `src/config.py` | `Room.__post_init__` | [L150](src/config.py#L150) |
+| `src/config.py` | `Room.exit_limits` | [L195](src/config.py#L195) |
+| `src/config.py` | `SimulationConfig.__post_init__` | [L223](src/config.py#L223) |
+| `src/config.py` | `SimulationConfig.to_dict` | [L253](src/config.py#L253) |
+| `src/config.py` | `room_from_dict` | [L258](src/config.py#L258) |
 | `src/physics/geometry.py` | `wall_segments` | [L11](src/physics/geometry.py#L11) |
-| `src/physics/geometry.py` | `segment_distances` | [L24](src/physics/geometry.py#L24) |
-| `src/physics/geometry.py` | `desired_directions` | [L45](src/physics/geometry.py#L45) |
+| `src/physics/geometry.py` | `segment_distances` | [L46](src/physics/geometry.py#L46) |
+| `src/physics/geometry.py` | `desired_directions` | [L67](src/physics/geometry.py#L67) |
 | `src/physics/forces.py` | `desired_force` | [L27](src/physics/forces.py#L27) |
-| `src/physics/forces.py` | `pair_forces` | [L37](src/physics/forces.py#L37) |
-| `src/physics/forces.py` | `boundary_forces` | [L68](src/physics/forces.py#L68) |
-| `src/physics/forces.py` | `total_forces` | [L94](src/physics/forces.py#L94) |
+| `src/physics/forces.py` | `pair_forces` | [L40](src/physics/forces.py#L40) |
+| `src/physics/forces.py` | `boundary_forces` | [L89](src/physics/forces.py#L89) |
+| `src/physics/forces.py` | `total_forces` | [L127](src/physics/forces.py#L127) |
 | `src/physics/integrator.py` | `clamp_velocity` | [L11](src/physics/integrator.py#L11) |
 | `src/physics/integrator.py` | `semi_implicit_euler` | [L23](src/physics/integrator.py#L23) |
 | `src/physics/integrator.py` | `velocity_verlet` | [L34](src/physics/integrator.py#L34) |
+| `src/physics/routing.py` | `Router.__init__` | [L13](src/physics/routing.py#L13) |
+| `src/physics/routing.py` | `Router.clear` | [L57](src/physics/routing.py#L57) |
+| `src/physics/routing.py` | `Router.visible` | [L64](src/physics/routing.py#L64) |
+| `src/physics/routing.py` | `Router._clear_line_of_sight` | [L109](src/physics/routing.py#L109) |
+| `src/physics/routing.py` | `Router.waypoint` | [L144](src/physics/routing.py#L144) |
+| `src/physics/routing.py` | `Router.directions` | [L178](src/physics/routing.py#L178) |
+| `src/physics/routing.py` | `Router.cost` | [L187](src/physics/routing.py#L187) |
 | `src/analytics/telemetry.py` | `radial_pressure` | [L14](src/analytics/telemetry.py#L14) |
 | `src/analytics/telemetry.py` | `rolling_flow` | [L27](src/analytics/telemetry.py#L27) |
-| `src/analytics/telemetry.py` | `observe` | [L60](src/analytics/telemetry.py#L60) |
-| `src/analytics/telemetry.py` | `sample` | [L75](src/analytics/telemetry.py#L75) |
-| `src/analytics/telemetry.py` | `summary` | [L86](src/analytics/telemetry.py#L86) |
+| `src/analytics/telemetry.py` | `fruin_level_of_service` | [L40](src/analytics/telemetry.py#L40) |
+| `src/analytics/telemetry.py` | `_first_quadrant_disk_rect_area` | [L56](src/analytics/telemetry.py#L56) |
+| `src/analytics/telemetry.py` | `_signed_quadrant_area` | [L77](src/analytics/telemetry.py#L77) |
+| `src/analytics/telemetry.py` | `_circle_rectangle_area` | [L83](src/analytics/telemetry.py#L83) |
+| `src/analytics/telemetry.py` | `local_crowd_densities` | [L99](src/analytics/telemetry.py#L99) |
+| `src/analytics/telemetry.py` | `Telemetry.observe` | [L145](src/analytics/telemetry.py#L145) |
+| `src/analytics/telemetry.py` | `Telemetry.sample` | [L160](src/analytics/telemetry.py#L160) |
+| `src/analytics/telemetry.py` | `Telemetry.summary` | [L177](src/analytics/telemetry.py#L177) |
+| `src/analytics/voronoi.py` | `_clip_polygon_halfplane` | [L20](src/analytics/voronoi.py#L20) |
+| `src/analytics/voronoi.py` | `_polygon_area` | [L47](src/analytics/voronoi.py#L47) |
+| `src/analytics/voronoi.py` | `_octagonal_cap` | [L59](src/analytics/voronoi.py#L59) |
+| `src/analytics/voronoi.py` | `compute_voronoi_cells` | [L71](src/analytics/voronoi.py#L71) |
+| `src/analytics/voronoi.py` | `_exit_segment` | [L182](src/analytics/voronoi.py#L182) |
+| `src/analytics/voronoi.py` | `export_room_dxf` | [L194](src/analytics/voronoi.py#L194) |
+| `src/analytics/voronoi.py` | `export_room_svg` | [L237](src/analytics/voronoi.py#L237) |
 | `src/analytics/arch_detector.py` | `detect_arch` | [L13](src/analytics/arch_detector.py#L13) |
-| `src/analytics/arch_detector.py` | `update` | [L60](src/analytics/arch_detector.py#L60) |
-| `src/simulation.py` | `initial_state` | [L21](src/simulation.py#L21) |
-| `src/simulation.py` | `simulate` | [L180](src/simulation.py#L180) |
-| `src/simulation.py` | `save` | [L61](src/simulation.py#L61) |
-| `src/simulation.py` | `__init__` | [L85](src/simulation.py#L85) |
-| `src/simulation.py` | `forces` | [L98](src/simulation.py#L98) |
-| `src/simulation.py` | `frame` | [L103](src/simulation.py#L103) |
-| `src/simulation.py` | `step` | [L108](src/simulation.py#L108) |
-| `src/simulation.py` | `result` | [L171](src/simulation.py#L171) |
+| `src/analytics/arch_detector.py` | `ArchTracker.update` | [L81](src/analytics/arch_detector.py#L81) |
+| `src/analytics/studies.py` | `validate_horizons` | [L9](src/analytics/studies.py#L9) |
+| `src/analytics/studies.py` | `pareto_front` | [L15](src/analytics/studies.py#L15) |
+| `src/analytics/studies.py` | `statistics` | [L37](src/analytics/studies.py#L37) |
+| `src/analytics/studies.py` | `run_study` | [L48](src/analytics/studies.py#L48) |
+| `src/analytics/studies.py` | `calibrate` | [L92](src/analytics/studies.py#L92) |
+| `src/analytics/research.py` | `sobol_indices` | [L8](src/analytics/research.py#L8) |
+| `src/analytics/research.py` | `sensitivity` | [L18](src/analytics/research.py#L18) |
+| `src/analytics/research.py` | `design_search` | [L48](src/analytics/research.py#L48) |
+| `src/analytics/research.py` | `evolutionary_search` | [L85](src/analytics/research.py#L85) |
+| `src/analytics/research.py` | `monte_carlo` | [L140](src/analytics/research.py#L140) |
+| `src/simulation.py` | `_valid_zone_lattice` | [L22](src/simulation.py#L22) |
+| `src/simulation.py` | `_valid_spawn_lattice` | [L49](src/simulation.py#L49) |
+| `src/simulation.py` | `compute_initial_capacity` | [L58](src/simulation.py#L58) |
+| `src/simulation.py` | `_allocate_zone_counts` | [L63](src/simulation.py#L63) |
+| `src/simulation.py` | `_sample_poisson_zone` | [L100](src/simulation.py#L100) |
+| `src/simulation.py` | `initial_state` | [L142](src/simulation.py#L142) |
+| `src/simulation.py` | `SimulationResult.save` | [L220](src/simulation.py#L220) |
+| `src/simulation.py` | `Simulation.__init__` | [L244](src/simulation.py#L244) |
+| `src/simulation.py` | `Simulation.forces` | [L302](src/simulation.py#L302) |
+| `src/simulation.py` | `Simulation.frame` | [L342](src/simulation.py#L342) |
+| `src/simulation.py` | `Simulation.step` | [L347](src/simulation.py#L347) |
+| `src/simulation.py` | `Simulation._observe_gates` | [L439](src/simulation.py#L439) |
+| `src/simulation.py` | `Simulation._sample_areas` | [L461](src/simulation.py#L461) |
+| `src/simulation.py` | `Simulation.gate_metrics` | [L490](src/simulation.py#L490) |
+| `src/simulation.py` | `Simulation.result` | [L504](src/simulation.py#L504) |
+| `src/simulation.py` | `simulate` | [L515](src/simulation.py#L515) |
 | `src/optimization/pillar_evolver.py` | `fitness` | [L18](src/optimization/pillar_evolver.py#L18) |
 | `src/optimization/pillar_evolver.py` | `feasible_pillar` | [L32](src/optimization/pillar_evolver.py#L32) |
-| `src/optimization/pillar_evolver.py` | `optimize_pillar` | [L51](src/optimization/pillar_evolver.py#L51) |
-| `src/optimization/pillar_evolver.py` | `objective` | [L66](src/optimization/pillar_evolver.py#L66) |
+| `src/optimization/pillar_evolver.py` | `optimize_pillar` | [L71](src/optimization/pillar_evolver.py#L71) |
+| `src/empirical.py` | `load_runs` | [L25](src/empirical.py#L25) |
+| `src/empirical.py` | `observed_crossings` | [L35](src/empirical.py#L35) |
+| `src/empirical.py` | `samples` | [L49](src/empirical.py#L49) |
+| `src/empirical.py` | `evaluate_run` | [L68](src/empirical.py#L68) |
+| `src/empirical.py` | `_hermes_room` | [L103](src/empirical.py#L103) |
+| `src/empirical.py` | `causal_samples` | [L117](src/empirical.py#L117) |
+| `src/empirical.py` | `evaluate_causal_run` | [L179](src/empirical.py#L179) |
+| `src/empirical.py` | `_steady_state_flow` | [L263](src/empirical.py#L263) |
+| `src/empirical.py` | `macroscopic_flow_benchmark` | [L276](src/empirical.py#L276) |
+| `src/empirical.py` | `main` | [L378](src/empirical.py#L378) |
+| `src/empirical.py` | `plot_report` | [L509](src/empirical.py#L509) |
+| `src/building.py` | `run_building` | [L17](src/building.py#L17) |

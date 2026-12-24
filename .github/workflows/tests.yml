@@ -1,23 +1,93 @@
 name: Physics and application verification
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12"]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -e .
-      - run: python -m pytest -q
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test tests/test_exit_editor.cjs
-      - run: python -m pip check
-      - run: python -m pip wheel --no-deps . --wheel-dir dist
+      - name: Install package and dev dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Check dependency consistency
+        run: python -m pip check
+      - name: Run Python test suite
+        run: python -m pytest -q
+      - name: Run JavaScript exit-editor tests
+        run: node --test tests/test_exit_editor.cjs
+      - name: Validate Markdown links and tutorial AST anchors
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: python scripts/check_docs.py
+      - name: Build wheel
+        run: python -m pip wheel --no-deps . --wheel-dir dist
+      - name: Isolated wheel smoke test outside repository root
+        shell: python
+        run: |
+          import glob, os, subprocess, tempfile, venv
+          wheels = sorted(glob.glob(os.path.abspath("dist/*.whl")))
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+          with tempfile.TemporaryDirectory() as tmp:
+              vdir = os.path.join(tmp, "wheel-venv")
+              wdir = os.path.join(tmp, "work")
+              os.makedirs(wdir, exist_ok=True)
+              venv.create(vdir, with_pip=True)
+              py = (
+                  os.path.join(vdir, "Scripts", "python.exe")
+                  if os.name == "nt"
+                  else os.path.join(vdir, "bin", "python")
+              )
+              subprocess.run([py, "-m", "pip", "install", "--quiet", wheels[0]], check=True)
+              ver = subprocess.run(
+                  [py, "-m", "src.cli", "--version"],
+                  cwd=wdir,
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              ).stdout.strip()
+              print(f"Wheel CLI version: {ver}")
+              subprocess.run(
+                  [py, "-m", "src.cli", "presets"],
+                  cwd=wdir,
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+              )
+              subprocess.run(
+                  [
+                      py,
+                      "-m",
+                      "src.cli",
+                      "simulate",
+                      "--agents",
+                      "6",
+                      "--duration",
+                      "2",
+                      "--dt",
+                      "0.003",
+                      "--output",
+                      os.path.join(wdir, "out"),
+                  ],
+                  cwd=wdir,
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+              )
