@@ -1,49 +1,74 @@
 # Model scope and scientific limitations
 
-## Implemented (v0.3)
+## Implemented (`v0.3.0`)
 
-The 2-D engine implements HFV social, elastic and frictional contact forces with
-optional Johansson–Helbing–Shukla (2007) angular vision weighting
-(`anisotropy_lambda` in `[0, 1]`, default `1.0` = isotropic HFV; physical elastic
-compression and friction remain strictly reciprocal). Initial placement supports
-both legacy deterministic `lattice` mode and natural non-overlapping `poisson`
-blue-noise placement across multiple rectangular `spawn_zones`.
+The 2-D engine implements Helbing–Farkas–Vicsek (2000) social, elastic, and
+frictional contact forces with optional Johansson–Helbing–Shukla (2007)
+angular vision weighting (`anisotropy_lambda` in `[0, 1]`, default `1.0` =
+isotropic HFV; applied to circular-distance social repulsion using desired or
+routed unit headings, while elastic compression and friction remain strictly
+reciprocal). Initial placement supports deterministic `lattice` and blue-noise
+`poisson` placement across multiple rectangular `spawn_zones` with pairwise
+non-overlap verification.
 
-Spatial instrumentation adds exact bounded **Steffen–Seyfried (2010) Voronoi**
-personal-space density (`src/analytics/voronoi.py`, with clipped circular
-fallback for `N < 4` or collinear configurations), virtual **Measurement Gates**
-(`measurement_lines`) with interpolated crossing flux, and **ROI Measurement
-Areas** (`measurement_areas`) feeding a live **Fundamental Diagram**
-($\rho\text{–}v$ and $\rho\text{–}J_s$ overlaid against Weidmann 1993).
-Topology exports to **AutoCAD R12 `.DXF`** and vector **`.SVG`** via
-`POST /api/export-cad`, with seeded placement previews via `POST /api/preview-spawn`.
+Spatial instrumentation provides exact closed-form circle–rectangle local
+kernel density (`src/analytics/telemetry.py`), bounded **Steffen–Seyfried
+(2010) Voronoi** personal-space density (`src/analytics/voronoi.py`, with
+mid-exit exclusion and consistent polygon fallback for `N < 4` or collinear
+layouts), virtual **Measurement Gates** (`measurement_lines`, reporting both
+unsigned `count` and signed `net_count`), and **ROI Measurement Areas**
+(`measurement_areas`) feeding a live **Fundamental Diagram** (vs. Weidmann
+1993). Topology exports to **AutoCAD R12 `.DXF`** and vector **`.SVG`** via
+`POST /api/export-cad` (bounded to interactive geometry limits), with seeded
+previews via `POST /api/preview-spawn`.
+
+Routing uses an 8-neighbor Dijkstra clearance grid (`0.25 m` spacing) with a
+near-wall line-of-sight recovery fallback so compressed agents do not stall at
+zero heading. Generalized contact-graph arch-candidate detection supports all
+four explicit exit walls (`left`, `right`, `top`, `bottom`).
 
 The desktop-style CAE workbench (Graphite Dark default / Paper Light toggle)
-combines a hierarchical Model Explorer tree, dense two-column property sheet,
-2D Architectural Plan & orbitable **2.5D Isometric 3D** viewports, two-tone
-anatomical avatars with gait phase, **Voronoi+DEM** polygons, vertical scalar
-colorbar, replay/A-B post-processing, Sobol sensitivity, Differential Evolution,
-sequential Monte Carlo, HERMES dual-protocol validation, and the separate
-multi-floor capacity network solver.
+uses a top mode-tab bar (`Model & Sim`, `CAD Topology`, `Post-Processor`,
+`Parametric Studies`, `HERMES Validation`, `Network Solver`), hierarchical Model
+Explorer tree, property sheet, 2D Plan & orbitable 2.5D Isometric viewports,
+Voronoi+DEM overlays, Sobol sensitivity, Differential Evolution (with
+cooperative cancellation and custom-room safety), sequential Monte Carlo,
+dual-protocol HERMES validation, and a separate multi-floor capacity network
+solver (`src/building.py`, with FIFO merge dispatch and `in_transit`
+conservation reporting).
 
 ## Interpretation limits
 
-- HERMES local forecasts perform worse than constant velocity; see
-  [empirical findings](EMPIRICAL_FINDINGS.md). Centered initial velocity uses future
-  observations, so this is a retrospective evaluation.
-- Full evacuation and contact loads lack independent empirical validation.
-  Load references in N/m are not validated injury probabilities.
-- Group attraction and queue penalties are heuristic, not independently calibrated.
-- Pareto ranking uses sample means without uncertainty in dominance. Seed intervals
-  quantify simulation variability, not model bias. Small Sobol budgets require
-  convergence checks; sequential stopping has repeated-checking coverage limits.
-- Route reachability is conservative near grid resolution and does not guarantee
-  physical evacuation. Generalized arch detection is a contact-graph heuristic
-  and does not verify static mechanical equilibrium.
-- No polygon/CAD outer boundaries, ORCA/JuPedSim adapter, physical 3-D stairs,
-  wheelchair dynamics, CFD, fire transport or toxic-dose calculation is implemented.
+- **HERMES local forecasts perform worse than constant velocity.** Under the
+  strictly causal Protocol A, calibrated SFM achieves `0.223 / 0.213 m` RMSE
+  versus `0.117 / 0.128 m` for constant-velocity extrapolation over `0.5 s`.
+  See [empirical findings](EMPIRICAL_FINDINGS.md). The legacy centered-velocity
+  protocol (`0.422 / 0.408 m`) is retained strictly for audit continuity and
+  peeks `+4` frames ahead.
+- **No validated injury or life-safety claims.** Full evacuation and contact
+  loads lack independent empirical validation. Load references in `N/m` and the
+  `1,600 N/m` exposure proxy are not validated injury probabilities or clinical
+  thresholds.
+- **Heuristics and small budgets.** Group attraction and queue penalties are
+  heuristic, not independently calibrated. Pareto ranking uses sample means
+  without uncertainty in dominance. Seed intervals quantify simulation
+  variability, not model bias. Small Sobol budgets use crude uniform MC and
+  require convergence checks; sequential stopping has repeated-checking
+  coverage limits.
+- **Geometric and solver approximations.** Route reachability is conservative
+  near grid resolution and does not guarantee physical evacuation. Generalized
+  arch detection is a contact-graph heuristic and does not verify static
+  mechanical equilibrium. Velocity Verlet uses 3 fixed-point corrector
+  iterations (not symplectic under friction; explicit stability still requires
+  `gamma * dt <= 2`). Building-network links use token-bucket admission
+  initialized to zero tokens (first departure waits `~1/capacity`) with no
+  density-speed coupling or spillback.
+- **Out of scope:** No polygon/CAD outer boundaries, ORCA/JuPedSim adapter,
+  physical 3-D stairs, wheelchair dynamics, body rotation, Coulomb static
+  friction, CFD, fire transport, or toxic-dose calculation is implemented.
 
-The next scientific priorities are independent multi-site flow/force benchmarks,
-ablation of steering/anisotropy models, and larger held-out evaluation ensembles.
-Archived benchmark values in PAPER.md predate aperture/routing revisions and
-must be regenerated before drawing conclusions about the current engine.
+## Next priorities
+
+See [ROADMAP.md](../ROADMAP.md) for the six-month plan, including regenerating
+archived `PAPER.md` / `outputs/data/` under `v0.3.0`, scaling the HERMES `Q(b)`
+reservoir to ~350 agents, and spatial neighbor acceleration.

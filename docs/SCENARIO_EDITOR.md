@@ -8,8 +8,10 @@ point on an exit segment to show its Wall, Center and Width properties. Dragging
 and the Update exit button use the same rules. Exact JSON editing validates
 extents without silently changing coordinates. Undo/redo remains available.
 
-Use the Visual scenario editor to draft walls, circular pillars, boundary exits
-and one rectangular spawn region. Walls and spawn regions take two clicks.
+Use the **CAD Topology** editor to draft interior walls, circular pillars,
+boundary exits, one legacy `spawn` rectangle or multiple `spawn_zones`, virtual
+`measurement_lines` (gates), and `measurement_areas` (ROIs). Walls, gates,
+ROIs, and spawn regions take two clicks.
 The size field specifies pillar radius or exit width in meters. Select objects
 near their center; drag to translate them. Exit movement follows its wall.
 Inspect selected / room and Update draft object provide exact numeric editing,

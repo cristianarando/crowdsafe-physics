@@ -9,8 +9,9 @@ Use Python 3.10 or newer. From the repository root:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e .
+python -m pip install -e ".[dev]"
 python -m pytest -q
+crowdsafe --version
 crowdsafe simulate --agents 40 --speed 2 --duration 60
 ```
 
@@ -58,7 +59,14 @@ crowdsafe simulate --agents 20 --speed 2 --method verlet \
 | `--seed` | Initial-state RNG seed | 7 |
 | `--method` | `euler` or generalized `verlet` | `euler` |
 | `--room` | JSON geometry file | Default room if omitted |
+| `--preset` | Curated scenario preset (`simulate` only; see `crowdsafe presets`) | None |
 | `--output` | Artifact directory | `outputs` |
+
+Other commands: `crowdsafe --version`, `crowdsafe presets` (scenarios, physics
+regimes, and building networks), `crowdsafe empirical` (recomputes the
+dual-protocol HERMES report), `crowdsafe plots`, and `crowdsafe serve`.
+When combining `--preset` with `--agents=N`, `--speed=V`, `--dt`,
+`--duration`, `--seed`, or `--method`, CLI flags cleanly override preset values.
 
 The upstream lattice has a finite capacity: the default room accommodates 70 bodies with the default maximum radius. The initializer rejects excessive crowd sizes, initial wall intersections, and initial pillar intersections. Enlarge the room rather than forcing overlapping initial bodies. Changing the radius distribution changes this capacity.
 
@@ -112,7 +120,9 @@ to port 8000 without `--port`. No JavaScript build, CDN, API key, or external
 service is required. The browser connects to `/ws`; the server computes the
 same Python force law used by offline experiments. `/health` reports readiness.
 FastAPI's `/docs` describes HTTP endpoints; the WebSocket protocol is below.
-Use the collapsible left menu or **Find a tool** (Ctrl+K) to navigate. See
+Use the top mode-tab bar (`Model & Sim`, `CAD Topology`, `Post-Processor`,
+`Parametric Studies`, `HERMES Validation`, `Network Solver`), dock toggles
+(`Tree`, `Plots`, `Props`), or **Cmd** (`Ctrl+K`) to navigate. See
 [STUDIO_GUIDE.md](STUDIO_GUIDE.md) for the full navigation guide.
 
 - **Start / Pause / Reset** control one isolated simulation for your browser connection.
@@ -153,7 +163,13 @@ A client may send:
 {"action":"configure","controls":{"speed":5,"crowd":40,"exit_width":1.2,"pillar":true}}
 ```
 
-Other actions are `play`, `pause`, `reset`, and `step`. A `step` request advances 20 small physics steps. Replies contain `time`, `positions`, `radii`, `pressure`, `room`, `evacuated`, `flow`, `playing`, and `done`. Invalid settings produce an `error` reply and preserve the connection. Every position is in meters and every pressure in N/m.
+Other actions are `play`, `pause`, `reset`, `step`, `speed` (`steps_per_tick`
+integer `1–100`), and `view_options` (`{"voronoi": true|false}`). A `step`
+request advances 20 small physics steps. Replies contain `time`, `positions`,
+`radii`, `pressure`, `room`, `evacuated`, `flow`, `playing`, and `done`.
+Cross-site `Origin` headers are rejected (WebSocket code `1008`). Invalid
+settings produce an `error` reply and preserve the connection. Every position
+is in meters and every pressure in N/m.
 
 ## 4. Custom rooms and obstacles
 
@@ -190,10 +206,12 @@ Full-wall openings are supported. An empty exit list falls back to the legacy
 right opening. Optional `"spawn":[0.5,0.5,5,7]` sets [x,y,width,height] in meters.
 
 Explicit exits or interior walls enable an eight-neighbor Dijkstra router with
-a 0.25 m clearance grid. Unreachable initial agents are rejected; narrow
-passages can be rejected conservatively. Reachability does not guarantee
-evacuation under physical congestion. Arch detection is unavailable for any
-explicit-exit configuration, including a single explicit exit. See
+a 0.25 m clearance grid (and a near-wall line-of-sight fallback when crowd
+compression pushes an agent inside the clearance envelope). Unreachable initial
+agents are rejected; narrow passages can be rejected conservatively.
+Reachability does not guarantee evacuation under physical congestion.
+Generalized contact-arch candidate detection operates on all four explicit
+exit walls (`left`, `right`, `top`, `bottom`). See
 [SCENARIO_EDITOR.md](SCENARIO_EDITOR.md). Interactive rooms are limited to
 50 m dimensions, 30 pillars and 60 interior wall segments. Arbitrary outer
 polygons are unsupported. Stairs belong to the separate Building network.
@@ -253,10 +271,13 @@ If T90 is null, increase the horizon or inspect congestion and routing; do not i
 
 If port 8001 is occupied, choose another `--port` and open that port in the
 browser. Stop the existing server with Ctrl+C before restarting after Python
-changes. For missing empirical results, run `python -m src.empirical` from
-the root with the HERMES files described in its dataset README. The resulting
-local forecasts currently perform worse than constant velocity and use future
-frames to estimate initial velocity; they are retrospective comparisons.
+changes. For missing empirical results, run `crowdsafe empirical` (or
+`python -m src.empirical`) from the root with the HERMES files described in its
+dataset README. The report evaluates both a strictly causal past-only local
+forecast (where constant velocity still outperforms SFM over 0.5 s) and a
+3-seed macroscopic throat-plane `Q(b)` comparison alongside the legacy
+centered-velocity retrospective evaluation; see
+[EMPIRICAL_FINDINGS.md](EMPIRICAL_FINDINGS.md).
 
 Run `python -m pytest -q` and, with Node.js installed,
 `node --test tests/test_exit_editor.cjs` after relevant modifications. Rerun
