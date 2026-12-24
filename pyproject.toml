@@ -4,13 +4,42 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crowdsafe-physics"
-version = "0.1.0"
-description = "Reproducible social-force evacuation experiments and evolutionary pillar design"
+version = "0.3.0"
+description = "Reproducible social-force pedestrian evacuation research workbench and simulation engine"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
-authors = [{name = "CrowdSafe-Physics contributors"}]
+authors = [{name = "Cristian Arando"}]
+keywords = ["pedestrian-dynamics", "social-force-model", "evacuation", "scientific-computing", "reproducible-research", "simulation"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Intended Audience :: Education",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Topic :: Scientific/Engineering :: Visualization",
+]
 dynamic = ["dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/cristianarando/crowdsafe-physics"
+Repository = "https://github.com/cristianarando/crowdsafe-physics"
+Documentation = "https://github.com/cristianarando/crowdsafe-physics/tree/main/docs"
+Issues = "https://github.com/cristianarando/crowdsafe-physics/issues"
+Changelog = "https://github.com/cristianarando/crowdsafe-physics/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<10",
+  "httpx>=0.27,<1",
+  "ruff>=0.4,<1",
+]
 
 [project.scripts]
 crowdsafe = "src.cli:main"

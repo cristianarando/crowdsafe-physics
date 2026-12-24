@@ -6,7 +6,9 @@ Physics work runs in a worker thread so the event loop remains responsive.
 This local research service deliberately has no external CDN dependency.
 """
 import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import replace
+import os
 from pathlib import Path
 import json
 import threading
@@ -14,10 +16,12 @@ import uuid
 import math
 import platform
 import hashlib
+from urllib.parse import urlparse
 import numpy as np
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from src import __version__
 from src.config import SimulationConfig, Room, Pillar, Physics, room_from_dict
 from src.simulation import Simulation, compute_initial_capacity
 from src.analytics.telemetry import radial_pressure, rolling_flow, local_crowd_densities
@@ -25,9 +29,48 @@ from src.analytics.voronoi import compute_voronoi_cells, export_room_dxf, export
 from src.physics.geometry import wall_segments, desired_directions
 from src.presets import PHYSICS_PRESETS, SCENARIO_PRESETS, BUILDING_PRESETS
 
-app = FastAPI(title="CrowdSafe-Physics", version="0.3.0")
 jobs = {}
 job_lock = threading.Lock()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    yield
+    with job_lock:
+        for job in jobs.values():
+            job["cancel"] = True
+
+
+app = FastAPI(title="CrowdSafe-Physics", version=__version__, lifespan=_lifespan)
+
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
+
+def _is_strict_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _allowed_ws_origin(websocket: WebSocket) -> bool:
+    origin = websocket.headers.get("origin")
+    if not origin:
+        return True
+    parsed = urlparse(origin)
+    host_header = websocket.headers.get("host", "")
+    if parsed.scheme not in ("http", "https"):
+        return False
+    origin_host = (parsed.hostname or "").lower()
+    if origin_host in ("127.0.0.1", "localhost", "::1"):
+        return True
+    if host_header and parsed.netloc.lower() == host_header.lower():
+        return True
+    return False
 
 
 class Controls(BaseModel):
@@ -166,7 +209,7 @@ def index():
 @app.get("/health")
 def health():
     r"""Expose a lightweight readiness check without creating a simulation."""
-    return {"status": "ok", "model": "HFV", "version": "0.3.0"}
+    return {"status": "ok", "model": "HFV", "version": __version__}
 
 
 @app.post("/api/preview-spawn")
@@ -198,10 +241,19 @@ def export_cad(request: dict):
         fmt = str(request.get("format", "dxf")).lower()
         room_data = request.get("room")
         room = room_from_dict(room_data) if room_data is not None else Room()
+        if room.width > 50 or room.height > 50 or len(room.pillars) > 30 or len(room.interior_segments) > 60:
+            raise ValueError("Export geometry limit: 50 m dimensions, 30 pillars and 60 wall segments.")
+        state = request.get("state")
+        if state is not None:
+            if not isinstance(state, dict):
+                raise ValueError("Optional state must be a JSON object.")
+            positions = state.get("positions", [])
+            if not isinstance(positions, list) or len(positions) > 500:
+                raise ValueError("Export state supports at most 500 positions.")
         if fmt == "dxf":
             return {"filename": "crowdsafe-scenario.dxf", "mime": "application/dxf", "content": export_room_dxf(room)}
         if fmt == "svg":
-            return {"filename": "crowdsafe-scenario.svg", "mime": "image/svg+xml", "content": export_room_svg(room, request.get("state"))}
+            return {"filename": "crowdsafe-scenario.svg", "mime": "image/svg+xml", "content": export_room_svg(room, state)}
         raise ValueError("Format must be 'dxf' or 'svg'.")
     except (ValueError, TypeError, KeyError) as error:
         raise HTTPException(422, str(error)) from error
@@ -326,9 +378,15 @@ def studio_styles():
 
 @app.get('/api/empirical')
 def empirical_report():
-    report=Path(__file__).resolve().parents[2]/'outputs/empirical/hermes_report.json'
-    if not report.exists():
-        raise HTTPException(404,'Run python -m src.empirical to generate the experimental comparison.')
+    candidates = []
+    env_dir = os.environ.get("CROWDSAFE_DATA_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir) / 'outputs/empirical/hermes_report.json')
+    candidates.append(Path('outputs/empirical/hermes_report.json'))
+    candidates.append(Path(__file__).resolve().parents[2] / 'outputs/empirical/hermes_report.json')
+    report = next((p for p in candidates if p.is_file()), None)
+    if report is None:
+        raise HTTPException(404, 'Run crowdsafe empirical (or python -m src.empirical) to generate the experimental comparison.')
     return json.loads(report.read_text(encoding='utf-8'))
 
 @app.post('/api/building')
@@ -351,8 +409,9 @@ def start_study(request: dict):
         if mode=='monte_carlo':
             Controls(**request['controls'])
             seeds=request['seeds']
-            if not 4<=len(seeds)<=12 or len(set(seeds))!=len(seeds) or not 4<=request.get('minimum',4)<=len(seeds) or not math.isfinite(request.get('half_width',.5)) or request.get('half_width',.5)<=0:
-                raise ValueError('Use 4–12 distinct seeds, minimum >=4 and positive finite RMET half-width.')
+            minimum = request.get('minimum', 4)
+            if not _is_strict_int(minimum) or not 4<=len(seeds)<=12 or len(set(seeds))!=len(seeds) or not 4<=minimum<=len(seeds) or not math.isfinite(request.get('half_width',.5)) or request.get('half_width',.5)<=0:
+                raise ValueError('Use 4–12 distinct seeds, integer minimum >=4 and positive finite RMET half-width.')
             for seed in seeds:Controls(**dict(request['controls'],seed=seed))
         elif mode in ('sensitivity','geometry_search','differential_evolution'):
             Controls(**request['controls'])
@@ -363,8 +422,9 @@ def start_study(request: dict):
                 Controls(**dict(request['controls'],seed=seed))
             if mode=='sensitivity':
                 fields={'speed','pre_movement_max','speed_spread','radius','tau','A','B','anisotropy_lambda','congestion_weight','cohesion'}
-                if not 1<=len(request['bounds'])<=4 or set(request['bounds'])-fields or not 4<=request.get('samples',8)<=16:
-                    raise ValueError('Use 1–4 supported parameters and 4–16 base samples.')
+                samples = request.get('samples', 8)
+                if not _is_strict_int(samples) or not 1<=len(request['bounds'])<=4 or set(request['bounds'])-fields or not 4<=samples<=16:
+                    raise ValueError('Use 1–4 supported parameters and 4–16 integer base samples.')
                 for field,bounds in request['bounds'].items():
                     if len(bounds)!=2 or not bounds[0]<bounds[1]:
                         raise ValueError('Bounds must be [minimum, maximum].')
@@ -372,16 +432,19 @@ def start_study(request: dict):
                         Controls(**dict(request['controls'],**{field:value}))
             elif mode=='differential_evolution':
                 holdout=request['validation_seeds']
+                maxiter = request.get('maxiter', 2)
+                popsize = request.get('popsize', 3)
                 if not 1<=len(holdout)<=3 or len(set(holdout))!=len(holdout) or set(seeds)&set(holdout):
                     raise ValueError('Use 1–3 distinct held-out seeds, disjoint from training.')
-                if not 1<=int(request.get('maxiter',2))<=5 or not 2<=int(request.get('popsize',3))<=6:
-                    raise ValueError('Differential evolution requires maxiter 1–5 and popsize 2–6.')
+                if not _is_strict_int(maxiter) or not _is_strict_int(popsize) or not 1<=maxiter<=5 or not 2<=popsize<=6:
+                    raise ValueError('Differential evolution requires integer maxiter 1–5 and popsize 2–6.')
                 for seed in holdout:
                     Controls(**dict(request['controls'],seed=seed))
             else:
                 holdout=request['validation_seeds']
-                if not 1<=len(holdout)<=3 or len(set(holdout))!=len(holdout) or set(seeds)&set(holdout) or not 2<=request.get('budget',6)<=12:
-                    raise ValueError('Use 1–3 distinct held-out seeds, disjoint from training, and budget 2–12.')
+                budget = request.get('budget', 6)
+                if not _is_strict_int(budget) or not 1<=len(holdout)<=3 or len(set(holdout))!=len(holdout) or set(seeds)&set(holdout) or not 2<=budget<=12:
+                    raise ValueError('Use 1–3 distinct held-out seeds, disjoint from training, and integer budget 2–12.')
                 for seed in holdout:
                     Controls(**dict(request['controls'],seed=seed))
         elif mode == 'calibration':
@@ -421,35 +484,47 @@ def start_study(request: dict):
         jobs[identity] = job
     def work():
         def progress(completed,total):
-            job.update(completed=completed,total=total)
+            with job_lock:
+                job.update(completed=completed,total=total)
+        def is_cancelled():
+            with job_lock:
+                return bool(job['cancel'])
         try:
             worker={'calibration':calibrate,'study':run_study,'sensitivity':sensitivity,'geometry_search':design_search,'monte_carlo':monte_carlo,'differential_evolution':evolutionary_search}[mode]
-            job['result'] = worker(request,
-                lambda data: configured_engine(Controls(**data)), progress, lambda:job['cancel'])
-            if job['result'] is not None:
-                job['result']['request'] = request
-                job['result']['provenance'] = dict(python=platform.python_version(), platform=platform.platform(),
+            result = worker(request,
+                lambda data: configured_engine(Controls(**data)), progress, is_cancelled)
+            cancelled_flag = is_cancelled() or (isinstance(result, dict) and bool(result.get('cancelled')))
+            if result is not None and not cancelled_flag:
+                result['request'] = request
+                result['provenance'] = dict(python=platform.python_version(), platform=platform.platform(),
                     request_sha256=hashlib.sha256(json.dumps(request,sort_keys=True).encode()).hexdigest())
                 directory = Path('outputs/studies')
                 directory.mkdir(parents=True, exist_ok=True)
-                (directory / f'{identity}.json').write_text(json.dumps(job['result'],allow_nan=False,indent=2),encoding='utf-8')
-            job['status'] = 'cancelled' if job['cancel'] else 'complete'
+                (directory / f'{identity}.json').write_text(json.dumps(result,allow_nan=False,indent=2),encoding='utf-8')
+            with job_lock:
+                job['result'] = result
+                job['status'] = 'cancelled' if cancelled_flag else 'complete'
         except Exception as error:
-            job.update(status='cancelled' if job['cancel'] else 'failed', error=str(error))
+            with job_lock:
+                job.update(status='cancelled' if job['cancel'] else 'failed', error=str(error))
     threading.Thread(target=work,daemon=True).start()
     return {'id':identity}
 
 
 @app.get('/api/studies/{identity}')
 def study_status(identity: str):
-    if identity not in jobs:
-        if len(identity)!=32 or any(c not in '0123456789abcdef' for c in identity):
-            raise HTTPException(404, 'Study not found.')
-        file = Path('outputs/studies') / f'{identity}.json'
-        if file.is_file():
-            return dict(status='archived',result=json.loads(file.read_text(encoding='utf-8')),completed=0,total=0,error=None)
+    with job_lock:
+        if identity in jobs:
+            return dict(jobs[identity])
+    if len(identity)!=32 or any(c not in '0123456789abcdef' for c in identity):
         raise HTTPException(404, 'Study not found.')
-    return dict(jobs[identity])
+    file = Path('outputs/studies') / f'{identity}.json'
+    if file.is_file():
+        try:
+            return dict(status='archived',result=json.loads(file.read_text(encoding='utf-8')),completed=0,total=0,error=None)
+        except (json.JSONDecodeError, OSError) as error:
+            raise HTTPException(422, f'Corrupted archived study: {error}') from error
+    raise HTTPException(404, 'Study not found.')
 
 
 @app.get('/api/study-archive')
@@ -460,9 +535,10 @@ def study_archive():
 
 @app.post('/api/studies/{identity}/cancel')
 def cancel_study(identity: str):
-    if identity not in jobs:
-        raise HTTPException(404, 'Study not found.')
-    jobs[identity]['cancel'] = True
+    with job_lock:
+        if identity not in jobs:
+            raise HTTPException(404, 'Study not found.')
+        jobs[identity]['cancel'] = True
     return {'requested':True}
 
 
@@ -474,13 +550,16 @@ async def websocket_simulation(websocket: WebSocket):
     changes rebuild initial conditions; desired-speed changes are applied live.
     Validation errors become readable packets and do not kill the connection.
     """
+    if not _allowed_ws_origin(websocket):
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     controls = Controls()
     engine, label = await asyncio.to_thread(configured_engine, controls)
     playing = False
     steps_per_tick = 20
     include_voronoi = True
-    first = packet(engine, playing, label, include_voronoi=include_voronoi)
+    first = await asyncio.to_thread(packet, engine, playing, label, include_voronoi)
     first['controls'] = controls.model_dump()
     first['steps_per_tick'] = steps_per_tick
     await websocket.send_json(first)
@@ -524,7 +603,7 @@ async def websocket_simulation(websocket: WebSocket):
                     await asyncio.to_thread(advance, engine, steps_per_tick if playing else 20)
                 if engine.done:
                     playing = False
-                out = packet(engine, playing, label, include_voronoi=include_voronoi)
+                out = await asyncio.to_thread(packet, engine, playing, label, include_voronoi)
                 out['steps_per_tick'] = steps_per_tick
                 await websocket.send_json(out)
             except (ValidationError, ValueError, TypeError) as error:

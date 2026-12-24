@@ -42,10 +42,10 @@
       <button type="button" class="tb-btn" id="toggle-props" title="Toggle Properties dock">Props</button>
     </div>
     <div class="tb-group" aria-label="Solver transport">
-      <button type="button" id="play" class="primary" disabled title="Run solver (Space)">&#9654; Run</button>
-      <button type="button" id="pause" disabled title="Pause solver (Space)">&#10074;&#10074;</button>
-      <button type="button" id="step-btn" disabled title="Step 20Δt">&#9197;</button>
-      <button type="button" id="reset" disabled title="Reset simulation">&#8635;</button>
+      <button type="button" id="play" class="primary" disabled title="Run solver (Space)" aria-label="Run simulation">&#9654; Run</button>
+      <button type="button" id="pause" disabled title="Pause solver (Space)" aria-label="Pause simulation">&#10074;&#10074;</button>
+      <button type="button" id="step-btn" disabled title="Step 20Δt" aria-label="Step forward 20 timesteps">&#9197;</button>
+      <button type="button" id="reset" disabled title="Reset simulation" aria-label="Reset simulation">&#8635;</button>
       <select id="sim-speed" class="tb-select tb-speed" aria-label="Playback multiplier">
         <option value="5">0.25×</option>
         <option value="10">0.5×</option>
@@ -80,9 +80,9 @@
       <label class="tb-check"><input type="checkbox" id="layer-gates" checked><span>Gates</span></label>
     </div>
     <div class="tb-group">
-      <button type="button" class="tb-btn" id="zoom-out" title="Zoom out">−</button>
-      <button type="button" class="tb-btn" id="zoom-fit" title="Reset camera fit">Fit</button>
-      <button type="button" class="tb-btn" id="zoom-in" title="Zoom in">+</button>
+      <button type="button" class="tb-btn" id="zoom-out" title="Zoom out" aria-label="Zoom out viewport">−</button>
+      <button type="button" class="tb-btn" id="zoom-fit" title="Reset camera fit" aria-label="Reset viewport zoom and pan">Fit</button>
+      <button type="button" class="tb-btn" id="zoom-in" title="Zoom in" aria-label="Zoom in viewport">+</button>
     </div>
     <div class="tb-spacer"></div>
     <div class="tb-group">
@@ -561,10 +561,10 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;border-bottom:1px solid var(--border-subtle);padding-bottom:5px;flex-wrap:wrap;">
             <h3 style="margin:0;border:0;padding:0;">Multi-Floor Schematic</h3>
             <div class="btn-row">
-              <button type="button" class="tb-btn" id="bld-zoom-out" title="Zoom out schematic">−</button>
+              <button type="button" class="tb-btn" id="bld-zoom-out" title="Zoom out schematic" aria-label="Zoom out building schematic">−</button>
               <span id="bld-zoom-readout" style="font-family:var(--mono);font-size:10px;color:var(--ink-dim);min-width:34px;text-align:center;">100%</span>
-              <button type="button" class="tb-btn" id="bld-zoom-in" title="Zoom in schematic">+</button>
-              <button type="button" class="tb-btn" id="bld-zoom-fit" title="Fit schematic">Fit</button>
+              <button type="button" class="tb-btn" id="bld-zoom-in" title="Zoom in schematic" aria-label="Zoom in building schematic">+</button>
+              <button type="button" class="tb-btn" id="bld-zoom-fit" title="Fit schematic" aria-label="Fit building schematic">Fit</button>
               <span id="building-time-label" style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:4px;">Ready</span>
             </div>
           </div>
@@ -618,7 +618,7 @@
 
 <div class="cae-toast" id="studio-toast" role="status" hidden>
   <span id="toast-message"></span>
-  <button type="button" id="toast-close" style="height:18px;border:0;background:transparent;">×</button>
+  <button type="button" id="toast-close" aria-label="Dismiss notification" style="height:18px;border:0;background:transparent;">×</button>
 </div>
 
 <script>var reconnectTimer = null;</script>

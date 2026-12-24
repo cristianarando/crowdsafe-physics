@@ -2,6 +2,14 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
+function escHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 let socket = null;
 let reconnectDelay = 750;
 let history = [];
@@ -1033,17 +1041,21 @@ function rebuildModelTree(state, force = false) {
     const det = document.createElement('details'); det.className = 'tree-group';
     det.open = treeOpenState[title] ?? defaultOpen;
     det.ontoggle = () => { treeOpenState[title] = det.open; };
-    const sum = document.createElement('summary'); sum.innerHTML = `${title}<span class="tree-count">${items.length}</span>`;
+    const sum = document.createElement('summary'); sum.innerHTML = `${escHtml(title)}<span class="tree-count">${items.length}</span>`;
     det.append(sum);
     items.forEach(it => {
       const row = document.createElement('div'); row.className = 'tree-item';
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
       if (selectedEntity && selectedEntity.kind === it.kind && selectedEntity.index === it.index) row.classList.add('selected');
-      row.innerHTML = `<span class="tree-item-lbl"><i class="tree-dot" style="background:${it.color}"></i>${it.label}</span><span class="tree-meta">${it.meta}</span>`;
-      row.onclick = () => {
+      row.innerHTML = `<span class="tree-item-lbl"><i class="tree-dot" style="background:${escHtml(it.color)}"></i>${escHtml(it.label)}</span><span class="tree-meta">${escHtml(it.meta)}</span>`;
+      const activate = () => {
         selectedEntity = { kind: it.kind, index: it.index };
         rebuildModelTree(state, true);
         if (displayFrame) renderCADScene(byId('room'), displayFrame, { camera });
       };
+      row.onclick = activate;
+      row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } };
       det.append(row);
     });
     return det;
@@ -1161,10 +1173,10 @@ function updateGatesTable(state) {
     rows.push(`<tr><td>E${i + 1} (exit:${e.side})</td><td>${e.width.toFixed(2)}</td><td>${state.exit_counts?.[i] ?? 0}</td><td>—</td><td>—</td></tr>`);
   });
   (state.gates || []).forEach(g => {
-    rows.push(`<tr><td>${g.label} (gate)</td><td>${g.length.toFixed(2)}</td><td>${g.count}</td><td>${g.flow.toFixed(2)}</td><td>${g.specific_flow.toFixed(2)}</td></tr>`);
+    rows.push(`<tr><td>${escHtml(g.label)} (gate)</td><td>${g.length.toFixed(2)}</td><td>${g.count}</td><td>${g.flow.toFixed(2)}</td><td>${g.specific_flow.toFixed(2)}</td></tr>`);
   });
   (state.areas || []).forEach(a => {
-    rows.push(`<tr><td>${a.label} (ROI)</td><td>${(a.width * a.height).toFixed(1)}m²</td><td>${a.count} occ</td><td>ρ=${a.density.toFixed(2)}</td><td>v=${a.mean_speed.toFixed(2)}</td></tr>`);
+    rows.push(`<tr><td>${escHtml(a.label)} (ROI)</td><td>${(a.width * a.height).toFixed(1)}m²</td><td>${a.count} occ</td><td>ρ=${a.density.toFixed(2)}</td><td>v=${a.mean_speed.toFixed(2)}</td></tr>`);
   });
   wrap.innerHTML = `<table class="data-table"><thead><tr><th>Entity</th><th>Size</th><th>Count</th><th>Flow / ρ</th><th>Jₛ / v̄</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }

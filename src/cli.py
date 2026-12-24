@@ -7,8 +7,9 @@ paths are explicit so every benchmark can be archived independently.
 import argparse
 import json
 from pathlib import Path
+from src import __version__
 from src.config import SimulationConfig, Physics, room_from_dict
-from src.presets import SCENARIO_PRESETS, PHYSICS_PRESETS
+from src.presets import SCENARIO_PRESETS, PHYSICS_PRESETS, BUILDING_PRESETS
 from src.simulation import simulate
 
 
@@ -19,15 +20,22 @@ def parser():
     count differential-evolution generations and population multiplier (3*pop).
     """
     root = argparse.ArgumentParser(description="CrowdSafe-Physics: reproducible SI crowd dynamics")
+    root.add_argument("-V", "--version", action="version", version=f"crowdsafe-physics {__version__}")
     commands = root.add_subparsers(dest="command", required=True)
     for name in ("simulate", "benchmark", "optimize"):
         item = commands.add_parser(name, help=f"Run the {name} workflow")
-        item.add_argument("--agents", type=int, default=60, help="Initial pedestrian count")
-        item.add_argument("--speed", type=float, default=5.0, help="Desired speed (m/s); benchmark sweeps prescribed speeds")
-        item.add_argument("--dt", type=float, default=0.0015, help="Physics timestep (s)")
-        item.add_argument("--duration", type=float, default=90.0, help="Observation horizon (s)")
-        item.add_argument("--seed", type=int, default=7)
-        item.add_argument("--method", choices=("euler", "verlet"), default="euler")
+        default_agents = None if name == "simulate" else 60
+        default_speed = None if name == "simulate" else 5.0
+        default_dt = None if name == "simulate" else 0.0015
+        default_duration = None if name == "simulate" else 90.0
+        default_seed = None if name == "simulate" else 7
+        default_method = None if name == "simulate" else "euler"
+        item.add_argument("--agents", type=int, default=default_agents, help="Initial pedestrian count (default: 60)")
+        item.add_argument("--speed", type=float, default=default_speed, help="Desired speed in m/s (default: 5.0); benchmark sweeps prescribed speeds")
+        item.add_argument("--dt", type=float, default=default_dt, help="Physics timestep in s (default: 0.0015)")
+        item.add_argument("--duration", type=float, default=default_duration, help="Observation horizon in s (default: 90.0)")
+        item.add_argument("--seed", type=int, default=default_seed, help="RNG seed (default: 7)")
+        item.add_argument("--method", choices=("euler", "verlet"), default=default_method, help="Integrator (default: euler)")
         item.add_argument("--room", type=Path, help="Custom room JSON")
         item.add_argument("--output", type=Path, default=Path("outputs"))
         if name == "simulate":
@@ -38,7 +46,8 @@ def parser():
             item.add_argument("--train-seeds", type=int, nargs="+", default=[7, 11])
         if name == "benchmark":
             item.add_argument("--seeds", type=int, nargs="+", default=[19, 23, 31])
-    commands.add_parser("presets", help="List curated scenario and physics presets as JSON")
+    commands.add_parser("presets", help="List curated scenario, physics and building presets as JSON")
+    commands.add_parser("empirical", help="Recompute the dual-protocol HERMES empirical validation report")
     plots = commands.add_parser("plots", help="Render four 300-DPI benchmark figures")
     plots.add_argument("--output", type=Path, default=Path("outputs"))
     serve = commands.add_parser("serve", help="Launch the interactive local Canvas laboratory")
@@ -67,8 +76,14 @@ def main(argv=None):
                               for k, v in SCENARIO_PRESETS.items()},
                 "physics": {k: {"title": v["title"], "reference": v["reference"]}
                             for k, v in PHYSICS_PRESETS.items()},
+                "buildings": {k: {"title": v["title"], "description": v["description"]}
+                              for k, v in BUILDING_PRESETS.items()},
             }
             print(json.dumps(summary, indent=2))
+            return
+        if args.command == "empirical":
+            from src.empirical import main as empirical_main
+            empirical_main()
             return
         if args.command == "plots":
             from src.visualization.scientific_plots import generate_plots
@@ -92,21 +107,29 @@ def main(argv=None):
             )
             if preset.get("room") is not None:
                 parameters["room"] = room_from_dict(preset["room"])
-            if "--agents" in (argv if argv is not None else __import__("sys").argv):
+            if args.agents is not None:
                 parameters["n_agents"] = args.agents
-            if "--speed" in (argv if argv is not None else __import__("sys").argv):
+            if args.speed is not None:
                 parameters["desired_speed"] = args.speed
-            if "--dt" in (argv if argv is not None else __import__("sys").argv):
+            if args.dt is not None:
                 parameters["dt"] = args.dt
-            if "--duration" in (argv if argv is not None else __import__("sys").argv):
+            if args.duration is not None:
                 parameters["duration"] = args.duration
-            if "--seed" in (argv if argv is not None else __import__("sys").argv):
+            if args.seed is not None:
                 parameters["seed"] = args.seed
+            if args.method is not None:
+                parameters["method"] = args.method
         else:
-            parameters = dict(n_agents=args.agents, desired_speed=args.speed, dt=args.dt,
-                              duration=args.duration, seed=args.seed, method=args.method)
+            parameters = dict(
+                n_agents=60 if args.agents is None else args.agents,
+                desired_speed=5.0 if args.speed is None else args.speed,
+                dt=0.0015 if args.dt is None else args.dt,
+                duration=90.0 if args.duration is None else args.duration,
+                seed=7 if args.seed is None else args.seed,
+                method="euler" if args.method is None else args.method,
+            )
         if args.room:
-            parameters["room"] = room_from_dict(json.loads(args.room.read_text()))
+            parameters["room"] = room_from_dict(json.loads(args.room.read_text(encoding="utf-8")))
         config = SimulationConfig(**parameters)
         if args.command == "simulate":
             result = simulate(config)
@@ -117,7 +140,7 @@ def main(argv=None):
             result = optimize_pillar(config, args.train_seeds, args.iterations, args.population)
             directory = args.output / "data"
             directory.mkdir(parents=True, exist_ok=True)
-            (directory / "optimization.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+            (directory / "optimization.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
             print(json.dumps({key: value for key, value in result.items() if key not in ("history", "baseline_metrics")}, indent=2))
         else:
             from src.experiments import run_benchmark

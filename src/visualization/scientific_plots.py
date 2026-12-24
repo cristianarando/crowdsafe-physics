@@ -63,9 +63,9 @@ def generate_plots(output="outputs"):
     root = Path(output)
     data, figures = root / "data", root / "figures"
     figures.mkdir(parents=True, exist_ok=True)
-    summary = json.loads((data / "benchmark_summary.json").read_text())
-    baseline = json.loads((data / "baseline.json").read_text())
-    optimized = json.loads((data / "optimized.json").read_text())
+    summary = json.loads((data / "benchmark_summary.json").read_text(encoding="utf-8"))
+    baseline = json.loads((data / "baseline.json").read_text(encoding="utf-8"))
+    optimized = json.loads((data / "optimized.json").read_text(encoding="utf-8"))
     speeds = np.array([float(key) for key in summary["speed_experiment"]])
     stats = list(summary["speed_experiment"].values())
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
@@ -95,7 +95,7 @@ def generate_plots(output="outputs"):
     groups = []
     for prefix, label, color in (("speed_5", "Baseline", "#c4423e"),
                                   ("optimized", "Optimized pillar", "#2369a4")):
-        runs = [json.loads((data / f"{prefix}_seed_{seed}.json").read_text())
+        runs = [json.loads((data / f"{prefix}_seed_{seed}.json").read_text(encoding="utf-8"))
                 for seed in summary["evaluation_seeds"]]
         groups.append((runs, label, color))
     all_runs = [run for runs, _, _ in groups for run in runs]

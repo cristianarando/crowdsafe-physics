@@ -331,7 +331,8 @@ async function validateDraft() {
     if (!res.ok) throw Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
     edRouteField = data.routing_field || [];
     b.className = 'cad-validation' + (data.valid ? '' : ' invalid');
-    b.innerHTML = `<span><b>${data.valid ? 'VALID' : 'ISSUES'}</b> · Cap=${data.max_capacity} ped (N=${data.crowd}) · ΣExit=${data.total_exit_width}m · MaxDist=${data.max_route_distance_m}m · SFPE≈${data.sfpe_reference_s}s</span>` + (data.warnings?.length ? `<span>⚠ ${data.warnings.join(' | ')}</span>` : '');
+    const safe = typeof escHtml === 'function' ? escHtml : (s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+    b.innerHTML = `<span><b>${data.valid ? 'VALID' : 'ISSUES'}</b> · Cap=${safe(data.max_capacity)} ped (N=${safe(data.crowd)}) · ΣExit=${safe(data.total_exit_width)}m · MaxDist=${safe(data.max_route_distance_m)}m · SFPE≈${safe(data.sfpe_reference_s)}s</span>` + (data.warnings?.length ? `<span>⚠ ${data.warnings.map(safe).join(' | ')}</span>` : '');
     paintDraft();
   } catch (err) { edRouteField = null; b.className = 'cad-validation invalid'; b.textContent = err.message; }
 }
