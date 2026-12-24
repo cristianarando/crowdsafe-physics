@@ -1,8 +1,13 @@
 """Separate multi-floor network model with capacity, travel and visibility.
 
 This is an engineering exploration model, not the 2-D contact engine. Stair
-speeds and visibility reductions are explicit user assumptions. Smoke series
-may come from an external model; no fire, smoke transport or injury is solved.
+speeds and visibility reductions are explicit user assumptions. Link entrance
+uses a token bucket initialized to 0 tokens (so first departure waits
+approximately 1/capacity seconds). Waiting agents are dispatched in FIFO order
+by ``(ready_time, creation_index)``. Telemetry reports ``in_transit`` alongside
+node ``occupants`` so ``evacuated + sum(occupants) + in_transit == agents``.
+Smoke series may come from an external model; no fire, smoke transport or injury
+is solved.
 """
 import heapq
 import math
@@ -32,7 +37,7 @@ def run_building(data):
         if event['node'] not in nodes or not math.isfinite(event['time']) or event['time']<0 or not math.isfinite(event['meters']) or event['meters']<0:
             raise ValueError('Visibility entries require node, nonnegative time and meters.')
     populations=data['populations']
-    if any(p['node'] not in nodes or not isinstance(p['count'],int) or p['count']<0 for p in populations) or sum(p['count'] for p in populations)>2000:
+    if any(p['node'] not in nodes or isinstance(p['count'],bool) or not isinstance(p['count'],int) or p['count']<0 for p in populations) or sum(p['count'] for p in populations)>2000:
         raise ValueError('Use existing spawn nodes and at most 2000 agents.')
     rng=np.random.default_rng(data.get('seed',7))
     agents=[dict(node=p['node'],ready=float(rng.uniform(0,delay)),exit=None,edge=None,remaining=0.) for p in populations for _ in range(p['count'])]
@@ -41,11 +46,14 @@ def run_building(data):
     if not safe:
         raise ValueError('At least one safe node is required.')
     outgoing={key:[i for i,e in enumerate(edges) if e['from']==key] for key in nodes}
+    sorted_smoke = sorted(smoke, key=lambda event: event['time'])
     def visibility(time):
         result={key:float('inf') for key in nodes}
-        for event in sorted(smoke,key=lambda event:event['time']):
+        for event in sorted_smoke:
             if event['time']<=time:
                 result[event['node']]=event['meters']
+            else:
+                break
         return result
     def route(start,vis):
         queue=[(0.,start,())];seen=set()
@@ -82,17 +90,28 @@ def run_building(data):
                 if a['remaining']<=0:
                     a.update(node=e['to'],edge=None,ready=time+step);completed_transit.add(index)
                     if a['node'] in safe:a['exit']=time+step
-        for index,a in enumerate(agents):
-            if a['exit'] is not None or a['edge'] is not None or a['ready']>time or index in completed_transit:continue
-            if a['node'] in safe:a['exit']=time;continue
-            chosen=route(a['node'],vis)
-            if chosen is not None and tokens[chosen]>=1-1e-12:
-                tokens[chosen]-=1;departures[chosen]+=1;a.update(edge=chosen,remaining=edges[chosen]['length'])
+        # Dispatch waiting agents in FIFO order by (ready_time, creation_index).
+        waiting_order = sorted(
+            (i for i, a in enumerate(agents)
+             if a['exit'] is None and a['edge'] is None and a['ready'] <= time and i not in completed_transit),
+            key=lambda i: (agents[i]['ready'], i),
+        )
+        for index in waiting_order:
+            a = agents[index]
+            if a['node'] in safe:
+                a['exit'] = time
+                continue
+            chosen = route(a['node'], vis)
+            if chosen is not None and tokens[chosen] >= 1 - 1e-12:
+                tokens[chosen] -= 1
+                departures[chosen] += 1
+                a.update(edge=chosen, remaining=edges[chosen]['length'])
         time+=step
         complete = all(a['exit'] is not None for a in agents)
         if len(rows)==0 or time-rows[-1]['time']>=1 or time>=horizon or complete:
             evacuated=sum(a['exit'] is not None for a in agents)
-            rows.append(dict(time=time,evacuated=evacuated,remaining=len(agents)-evacuated,
+            in_transit=sum(a['edge'] is not None and a['exit'] is None for a in agents)
+            rows.append(dict(time=time,evacuated=evacuated,remaining=len(agents)-evacuated,in_transit=in_transit,
                 occupants={node:sum(a['node']==node and a['edge'] is None and a['exit'] is None for a in agents) for node in nodes}))
         if complete:break
     exits=[a['exit'] for a in agents if a['exit'] is not None]

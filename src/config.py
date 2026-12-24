@@ -229,8 +229,12 @@ class SimulationConfig:
         """
         if isinstance(self.n_agents, bool) or not isinstance(self.n_agents, int) or self.n_agents < 1:
             raise ValueError("Crowd size must be a positive integer.")
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
+            raise ValueError("Random seed must be a nonnegative integer.")
         if not all(math.isfinite(v) and v > 0 for v in (self.dt, self.duration, self.sample_interval, self.desired_speed)):
             raise ValueError("Time intervals and desired speed must be finite and positive.")
+        if self.dt >= 2.0 * self.physics.tau:
+            raise ValueError("Timestep exceeds driving relaxation stability limit (dt < 2*tau).")
         if self.physics.k and self.dt > 0.2 * math.sqrt(self.physics.mass / self.physics.k):
             raise ValueError("Timestep exceeds the conservative elastic stability limit.")
         if self.method not in ("euler", "verlet"):
@@ -241,7 +245,7 @@ class SimulationConfig:
             raise ValueError('Maximum pre-movement delay must be finite and nonnegative.')
         if self.movement_model not in ('hfv','social'):
             raise ValueError('Movement model must be hfv or social.')
-        if not isinstance(self.group_size,int) or not 1 <= self.group_size <= 20:
+        if isinstance(self.group_size, bool) or not isinstance(self.group_size, int) or not 1 <= self.group_size <= 20:
             raise ValueError('Group size must be 1–20.')
         if any(not math.isfinite(v) or v<0 for v in (self.cohesion,self.congestion_weight)):
             raise ValueError('Cohesion and congestion weight must be nonnegative finite values.')

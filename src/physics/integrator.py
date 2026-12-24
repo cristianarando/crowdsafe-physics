@@ -31,23 +31,28 @@ def semi_implicit_euler(positions, velocities, force, mass, dt, max_speed):
     return positions + dt * next_velocity, next_velocity, count
 
 
-def velocity_verlet(positions, velocities, force_function, mass, dt, max_speed):
+def velocity_verlet(positions, velocities, force_function, mass, dt, max_speed, initial_force=None):
     r"""Advance generalized Verlet using three endpoint corrector iterations.
 
-    force_function(x,v) returns (N,2) Newtons. For velocity-independent force
-    this reduces exactly to standard velocity Verlet. With damping, fixed
-    point iteration approximates v_new=v_old+dt*(a_old+a(x_new,v_new))/2.
-    Three corrections avoid claiming an exact implicit solve; refinement is
-    required for stiff contact. Return coordinates, velocity, clamp count.
+    force_function(x,v) returns (N,2) Newtons. Pass ``initial_force`` when
+    already evaluated at ``(positions, velocities)`` to avoid a redundant
+    O(N²) kernel call. For velocity-independent force this reduces exactly to
+    standard velocity Verlet. With damping, fixed-point iteration approximates
+    v_new=v_old+dt*(a_old+a(x_new,v_new))/2 (2nd-order accurate, not symplectic;
+    explicit stability still requires dt * gamma <= 2). Velocity clamping only
+    adjusts displacement for the specific rows whose speed exceeds max_speed.
     """
-    acceleration = force_function(positions, velocities) / mass
+    f0 = force_function(positions, velocities) if initial_force is None else initial_force
+    acceleration = f0 / mass
     next_position = positions + dt * velocities + 0.5 * dt * dt * acceleration
     estimate = velocities + dt * acceleration
     for _ in range(3):
         endpoint = force_function(next_position, estimate) / mass
         estimate = velocities + 0.5 * dt * (acceleration + endpoint)
+    clamped_mask = np.linalg.norm(estimate, axis=1) > max_speed
     next_velocity, count = clamp_velocity(estimate, max_speed)
-    # If a safeguard activated, keep displacement consistent with bounded speed.
+    # Only adjust displacement for rows where the speed safeguard actually fired.
     if count:
-        next_position = positions + 0.5 * dt * (velocities + next_velocity)
+        bounded_position = positions + 0.5 * dt * (velocities + next_velocity)
+        next_position = np.where(clamped_mask[:, None], bounded_position, next_position)
     return next_position, next_velocity, count

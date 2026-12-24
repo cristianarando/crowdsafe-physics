@@ -37,7 +37,7 @@ def _valid_zone_lattice(room, physics, bounds=None):
     if not len(xs) or not len(ys):
         return np.zeros((0, 2), dtype=float)
     lattice = np.array([(px, py) for px in xs for py in ys], dtype=float)
-    if bounds is not None or room.spawn is not None:
+    if bounds is not None or room.spawn is not None or room.pillars or room.interior_segments:
         distance, _, _ = segment_distances(lattice, wall_segments(room))
         valid = (distance >= maximum + 0.03).all(axis=1)
         for pillar in room.pillars:
@@ -65,18 +65,22 @@ def _allocate_zone_counts(zones, total_n: int) -> list[int]:
     counts: list[int | None] = [z.count for z in zones]
     fixed_total = sum(c for c in counts if c is not None)
     free_indices = [i for i, c in enumerate(counts) if c is None]
-    if not free_indices:
+    if not free_indices or fixed_total > total_n:
         if fixed_total != total_n:
-            # Scale proportionally only when explicit counts disagree with crowd slider
+            # Scale fixed counts proportionally when they disagree with total_n
             if fixed_total <= 0:
                 return [total_n // len(zones) + (1 if i < total_n % len(zones) else 0) for i in range(len(zones))]
-            scaled = [total_n * (z.count or 0) / fixed_total for z in zones]
+            fixed_indices = [i for i, c in enumerate(counts) if c is not None]
+            scaled = [total_n * (counts[i] or 0) / fixed_total for i in fixed_indices]
             floors = [int(s) for s in scaled]
             rem = total_n - sum(floors)
-            order = sorted(range(len(zones)), key=lambda i: scaled[i] - floors[i], reverse=True)
-            for i in order[:rem]:
-                floors[i] += 1
-            return floors
+            order = sorted(range(len(fixed_indices)), key=lambda k: scaled[k] - floors[k], reverse=True)
+            for k in order[:rem]:
+                floors[k] += 1
+            out = [0] * len(zones)
+            for idx, val in zip(fixed_indices, floors):
+                out[idx] = val
+            return out
         return [c or 0 for c in counts]
     remaining = max(0, total_n - fixed_total)
     weights = np.array([zones[i].weight * zones[i].width * zones[i].height for i in free_indices], dtype=float)
@@ -174,15 +178,26 @@ def initial_state(config: SimulationConfig):
                 pts = _sample_poisson_zone(rng, bounds, r_slice, walls, room.pillars, all_pos, all_rad)
             if pts is None:
                 lattice = _valid_zone_lattice(room, p, bounds)
+                if all_pos and len(lattice):
+                    ex = np.asarray(all_pos)
+                    er = np.asarray(all_rad)
+                    d_ex = np.linalg.norm(lattice[:, None, :] - ex[None, :, :], axis=2)
+                    min_sep = maximum + er[None, :] + 0.04
+                    lattice = lattice[np.all(d_ex >= min_sep, axis=1)]
                 if len(lattice) < count:
                     raise ValueError(f"Spawn zone holds {len(lattice)} agents (requested {count}); enlarge zone or reduce crowd.")
                 chosen = rng.permutation(len(lattice))[:count]
-                pts = lattice[chosen] + rng.uniform(-0.02, 0.02, (count, 2))
+                pts = lattice[chosen] + rng.uniform(-0.015, 0.015, (count, 2))
             for pt_i, r_i in zip(pts, r_slice):
                 all_pos.append(pt_i)
                 all_rad.append(float(r_i))
         positions = np.asarray(all_pos, dtype=float)
 
+    if len(positions) > 1:
+        pair_dist = np.linalg.norm(positions[:, None, :] - positions[None, :, :], axis=2)
+        np.fill_diagonal(pair_dist, np.inf)
+        if np.any(pair_dist < radii[:, None] + radii[None, :]):
+            raise ValueError("Initial bodies overlap; separate overlapping spawn zones or reduce crowd size.")
     distance, _, _ = segment_distances(positions, walls)
     if np.any(distance < radii[:, None]):
         raise ValueError("An initial body intersects a wall; revise geometry or seed.")
@@ -212,8 +227,8 @@ class SimulationResult:
         directory.mkdir(parents=True, exist_ok=True)
         payload = dict(config=self.config, metrics=self.metrics, telemetry=self.telemetry,
                        exit_times=self.exit_times, frames=self.frames, snapshot=self.snapshot)
-        (directory / f"{name}.json").write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n")
-        with (directory / f"{name}.csv").open("w", newline="") as handle:
+        (directory / f"{name}.json").write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        with (directory / f"{name}.csv").open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(self.telemetry[0]))
             writer.writeheader()
             writer.writerows(self.telemetry)
@@ -244,6 +259,7 @@ class Simulation:
         self.exit_counts = [0] * len(config.room.openings)
         # Virtual measurement gates (segment intersections) & ROI areas (Fundamental Diagram)
         self.gate_crossings: list[list[float]] = [[] for _ in config.room.measurement_lines]
+        self.gate_signed_crossings: list[list[tuple[float, int]]] = [[] for _ in config.room.measurement_lines]
         self.gate_lengths = [float(np.hypot(ml.x2 - ml.x1, ml.y2 - ml.y1)) for ml in config.room.measurement_lines]
         if config.room.measurement_areas:
             self.survey_areas = [
@@ -368,7 +384,8 @@ class Simulation:
         else:
             position, velocity, clamped = velocity_verlet(self.positions, self.velocities,
                                                          lambda x, v: self.forces(x, v).total,
-                                                         c.physics.mass, dt, c.physics.max_speed)
+                                                         c.physics.mass, dt, c.physics.max_speed,
+                                                         initial_force=force.total)
         if not np.isfinite(position).all() or not np.isfinite(velocity).all():
             raise FloatingPointError("Nonfinite trajectory; decrease the timestep.")
         self.telemetry.observe(pressure, inclusive, force.overlap, dt, clamped)
@@ -399,14 +416,22 @@ class Simulation:
         self.time += dt
         self.done = len(self.ids) == 0 or self.time >= c.duration - 1e-10
         if self.done:
-            self.last_arch_active = False
-            self.last_arch_members = []
-            self.arch.update(self.time, False)
-            # The final recorded state is evaluated at the actual endpoint.
+            # Evaluate final state honestly (censored runs may still hold an active arch).
             final = self.forces(self.positions, self.velocities)
             final_pressure = radial_pressure(final.pair_normal, self.radii)
             final_densities = local_crowd_densities(self.positions, c.room.width, c.room.height)
-            self.telemetry.sample(self.time, final_pressure, len(self.ids), False,
+            if len(self.ids) >= 2:
+                final_active, final_members, _ = detect_arch(
+                    self.positions, self.velocities, self.radii, final.compression, c.room
+                )
+                self.last_arch_active = bool(final_active)
+                self.last_arch_members = [int(self.ids[m]) for m in final_members] if final_members else []
+            else:
+                final_active = False
+                self.last_arch_active = False
+                self.last_arch_members = []
+            self.arch.update(self.time, final_active)
+            self.telemetry.sample(self.time, final_pressure, len(self.ids), final_active,
                                   peak_density=float(np.max(final_densities, initial=0.0)))
             if self.record:
                 self.frames.append(self.frame(final_pressure))
@@ -428,7 +453,10 @@ class Simulation:
             u = np.where(valid_d, (rx * vy - ry * vx) / np.where(valid_d, denom, 1.0), -1.0)
             hits = np.flatnonzero(valid_d & (t >= 0.0) & (t < 1.0) & (u >= 0.0) & (u <= 1.0))
             if len(hits):
-                self.gate_crossings[g_idx].extend((self.time + dt * t[hits]).tolist())
+                times_hit = (self.time + dt * t[hits]).tolist()
+                signs_hit = [1 if float(d) > 0 else -1 for d in denom[hits]]
+                self.gate_crossings[g_idx].extend(times_hit)
+                self.gate_signed_crossings[g_idx].extend(zip(times_hit, signs_hit))
 
     def _sample_areas(self, pressure):
         """Measure macroscopic density, mean speed, and specific flow in ROI boxes."""
@@ -465,10 +493,12 @@ class Simulation:
         out = []
         for idx, ml in enumerate(self.config.room.measurement_lines):
             times = self.gate_crossings[idx]
+            net_count = sum(sign for _, sign in self.gate_signed_crossings[idx])
             length = max(self.gate_lengths[idx], 1e-6)
             flow = rolling_flow(times, self.time, window=window)
             out.append(dict(label=ml.label or f"G{idx+1}", x1=ml.x1, y1=ml.y1, x2=ml.x2, y2=ml.y2,
-                            length=length, count=len(times), flow=flow, specific_flow=flow / length))
+                            length=length, count=len(times), net_count=int(net_count),
+                            flow=flow, specific_flow=flow / length))
         return out
 
     def result(self):
