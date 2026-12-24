@@ -100,12 +100,9 @@ def boundary_forces(positions, velocities, radii, room: Room, physics: Physics):
     # Avoid double-counting repulsion/elastic/friction when two segments meet at
     # the exact same vertex endpoint (e.g. L/T-junctions of interior baffles).
     if n_agents > 0 and n_segs > 1:
-        dup_mask = np.zeros((n_agents, n_segs), dtype=bool)
-        for w in range(1, n_segs):
-            # Distance from closest point on segment w to all earlier segments u < w
-            cp_diff = np.linalg.norm(closest[:, w:w + 1, :] - closest[:, :w, :], axis=2)
-            same_vertex = np.any(cp_diff < 1e-9, axis=1) & (distance[:, w] > 1e-12)
-            dup_mask[:, w] = same_vertex
+        diff2 = np.sum((closest[:, :, None, :] - closest[:, None, :, :]) ** 2, axis=3)
+        earlier = np.tril(np.ones((n_segs, n_segs), dtype=bool), k=-1)
+        dup_mask = np.any((diff2 < 1e-18) & earlier[None, :, :], axis=2) & (distance > 1e-12)
     else:
         dup_mask = np.zeros((n_agents, n_segs), dtype=bool)
     for pillar in room.pillars:

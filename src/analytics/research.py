@@ -54,7 +54,8 @@ def design_search(request,build,progress,cancelled):
         pillar=dict(x=float(rng.uniform(room['width']*.65,room['width']*.85)),y=float(rng.uniform(radius+.1,room['height']-radius-.1)),radius=radius)
         candidate=dict(base,room=dict(room,pillars=[pillar]))
         try:
-            for seed in seeds+holdout:
+            # Validate feasibility on training seeds only so holdout seeds never leak into selection.
+            for seed in seeds:
                 build(dict(candidate,seed=seed))
         except (ValueError,TypeError) as error:
             rejected.append(dict(pillar=pillar,error=str(error)));continue
@@ -73,8 +74,6 @@ def design_search(request,build,progress,cancelled):
 
 def evolutionary_search(request, build, progress, cancelled):
     """SciPy Differential Evolution single-pillar search with held-out validation."""
-    from dataclasses import replace as dc_replace
-    from src.config import Pillar
     from src.optimization.pillar_evolver import optimize_pillar
     base = request['controls']
     seeds = request['seeds']
@@ -90,10 +89,13 @@ def evolutionary_search(request, build, progress, cancelled):
     progress(0, 2)
     if cancelled():
         return dict(cancelled=True)
-    search = optimize_pillar(engine.config, seeds=tuple(seeds), maxiter=maxiter,
-                             popsize=popsize, search_seed=search_seed)
-    progress(1, 2)
-    if cancelled():
+    search = optimize_pillar(
+        engine.config, seeds=tuple(seeds), maxiter=maxiter,
+        popsize=popsize, search_seed=search_seed,
+        progress=lambda done, total: progress(done, max(total, 1) + 1),
+        cancelled=cancelled,
+    )
+    if search.get('cancelled') or cancelled():
         return dict(cancelled=True)
     room_dict = engine.config.to_dict()['room']
     pillar = search['pillar']
@@ -126,7 +128,7 @@ def evolutionary_search(request, build, progress, cancelled):
 
 
 def monte_carlo(request,build,progress,cancelled):
-    rows=[];trace=[];minimum=request.get('minimum',4);tolerance=request.get('half_width',.5)
+    rows=[];trace=[];minimum=request.get('minimum',4);tolerance=request.get('half_width',.5);half=None
     for i,seed in enumerate(request['seeds']):
         result=run_study(dict(candidates=[request['controls']],seeds=[seed]),build,lambda *args:None,cancelled)
         if result.get('cancelled'):return dict(cancelled=True,runs=rows)

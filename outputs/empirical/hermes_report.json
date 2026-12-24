@@ -1,6 +1,7 @@
 {
   "source": "https://doi.org/10.34735/ped.2009.6",
   "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
   "fps": 16,
   "coordinate_conversion": "cm to m",
   "zip_sha256": "b77d92badc9a1de6d7981786c2580b8ce0bbaf38092f6f6273c385027def1a36",
@@ -60,60 +61,60 @@
     {
       "speed": 1.0,
       "tau": 0.3,
-      "training_rmse_m": 0.42692544723006387
+      "training_rmse_m": 0.42747441211660614
     },
     {
       "speed": 1.0,
       "tau": 0.5,
-      "training_rmse_m": 0.5141335683220892
+      "training_rmse_m": 0.5145283755213255
     },
     {
       "speed": 1.0,
       "tau": 0.8,
-      "training_rmse_m": 0.5867116943420129
+      "training_rmse_m": 0.5871955846066638
     },
     {
       "speed": 1.3,
       "tau": 0.3,
-      "training_rmse_m": 0.43996544435311796
+      "training_rmse_m": 0.44092416599779605
     },
     {
       "speed": 1.3,
       "tau": 0.5,
-      "training_rmse_m": 0.5124934573408882
+      "training_rmse_m": 0.5132212397620658
     },
     {
       "speed": 1.3,
       "tau": 0.8,
-      "training_rmse_m": 0.5812153105952843
+      "training_rmse_m": 0.5819977601239587
     },
     {
       "speed": 1.6,
       "tau": 0.3,
-      "training_rmse_m": 0.46343027091946687
+      "training_rmse_m": 0.46490176690527396
     },
     {
       "speed": 1.6,
       "tau": 0.5,
-      "training_rmse_m": 0.5161092400562178
+      "training_rmse_m": 0.517236575046606
     },
     {
       "speed": 1.6,
       "tau": 0.8,
-      "training_rmse_m": 0.5777575237867695
+      "training_rmse_m": 0.5788140485897663
     }
   ],
   "selected": {
     "speed": 1.0,
     "tau": 0.3,
-    "training_rmse_m": 0.42692544723006387
+    "training_rmse_m": 0.42747441211660614
   },
   "validation": [
     {
       "run": "ao-300-400",
       "n_predictions": 492,
-      "clamped_updates": 42,
-      "rmse_m": 0.42352761678545414,
+      "clamped_updates": 27,
+      "rmse_m": 0.4224392183704263,
       "constant_velocity_rmse_m": 0.07140230375336878,
       "stationary_rmse_m": 0.15138422425023768
     },
@@ -121,7 +122,7 @@
       "run": "ao-440-400",
       "n_predictions": 391,
       "clamped_updates": 0,
-      "rmse_m": 0.40826505831346044,
+      "rmse_m": 0.40820553710342794,
       "constant_velocity_rmse_m": 0.07543084383342823,
       "stationary_rmse_m": 0.21807066370280043
     }
@@ -132,48 +133,48 @@
       "tau": 0.35,
       "A": 100.0,
       "anisotropy_lambda": 0.25,
-      "training_rmse_m": 0.2276960535263799,
-      "training_ade_m": 0.13539087142770542
+      "training_rmse_m": 0.24812042661680767,
+      "training_ade_m": 0.14158193604017094
     },
     {
       "speed": 1.0,
       "tau": 0.5,
       "A": 100.0,
       "anisotropy_lambda": 0.25,
-      "training_rmse_m": 0.24144104640980277,
-      "training_ade_m": 0.1388414791103794
+      "training_rmse_m": 0.26118810485702937,
+      "training_ade_m": 0.14401184746290904
     },
     {
       "speed": 1.0,
       "tau": 0.5,
       "A": 300.0,
       "anisotropy_lambda": 0.25,
-      "training_rmse_m": 0.2507295834199127,
-      "training_ade_m": 0.14403502271071109
+      "training_rmse_m": 0.27839842320740155,
+      "training_ade_m": 0.15116371311651894
     },
     {
       "speed": 1.35,
       "tau": 0.45,
       "A": 150.0,
       "anisotropy_lambda": 0.25,
-      "training_rmse_m": 0.25104295414712136,
-      "training_ade_m": 0.14607938086675046
+      "training_rmse_m": 0.2732345692821814,
+      "training_ade_m": 0.15309935326340954
     },
     {
       "speed": 1.35,
       "tau": 0.45,
       "A": 350.0,
       "anisotropy_lambda": 0.25,
-      "training_rmse_m": 0.24438778761343183,
-      "training_ade_m": 0.14330226857996128
+      "training_rmse_m": 0.2703308642942387,
+      "training_ade_m": 0.15122603036377338
     },
     {
       "speed": 1.35,
       "tau": 0.5,
       "A": 300.0,
       "anisotropy_lambda": 0.6,
-      "training_rmse_m": 0.26124299155766356,
-      "training_ade_m": 0.1509696289689695
+      "training_rmse_m": 0.2886030633341376,
+      "training_ade_m": 0.15927647823632296
     }
   ],
   "causal_calibration": {
@@ -181,35 +182,49 @@
     "tau": 0.35,
     "A": 100.0,
     "anisotropy_lambda": 0.25,
-    "training_rmse_m": 0.2276960535263799,
-    "training_ade_m": 0.13539087142770542
+    "training_rmse_m": 0.24812042661680767,
+    "training_ade_m": 0.14158193604017094
   },
   "causal_validation": [
     {
       "run": "ao-300-400",
       "width_m": 3.0,
-      "n_predictions": 613,
-      "rmse_m": 0.2229644825525513,
-      "ade_m": 0.13397219507236952,
-      "fde_m": 0.19396459355715742,
-      "clamped_updates": 34,
-      "uncalibrated_panic_rmse_m": 0.43563641261686836,
-      "uncalibrated_panic_clamped": 125,
-      "constant_velocity_rmse_m": 0.11668175217366183,
-      "stationary_rmse_m": 0.17348714299857493
+      "n_predictions": 737,
+      "rmse_m": 0.22338613944659716,
+      "ade_m": 0.13420509671791367,
+      "fde_m": 0.1936914772548853,
+      "clamped_updates": 20,
+      "clamped_valid_updates": 16,
+      "uncalibrated_same_radius_rmse_m": 0.40293178954583714,
+      "uncalibrated_same_radius_clamped": 0,
+      "uncalibrated_panic_rmse_m": 0.4895070483759742,
+      "uncalibrated_panic_clamped": 109,
+      "constant_velocity_rmse_m": 0.11673717467098901,
+      "constant_velocity_ade_m": 0.05838506231149578,
+      "constant_velocity_fde_m": 0.10129765962667292,
+      "stationary_rmse_m": 0.1672783281341932,
+      "stationary_ade_m": 0.09597337797508695,
+      "stationary_fde_m": 0.15045335515866642
     },
     {
       "run": "ao-440-400",
       "width_m": 4.4,
-      "n_predictions": 532,
-      "rmse_m": 0.20231343801960308,
-      "ade_m": 0.11583423951766726,
-      "fde_m": 0.17178695019435697,
+      "n_predictions": 659,
+      "rmse_m": 0.21322665814312533,
+      "ade_m": 0.1216227899785699,
+      "fde_m": 0.18049590245916647,
       "clamped_updates": 0,
-      "uncalibrated_panic_rmse_m": 0.40010823148936236,
-      "uncalibrated_panic_clamped": 26,
-      "constant_velocity_rmse_m": 0.12974526117275656,
-      "stationary_rmse_m": 0.2461159274003018
+      "clamped_valid_updates": 0,
+      "uncalibrated_same_radius_rmse_m": 0.37140318397635436,
+      "uncalibrated_same_radius_clamped": 0,
+      "uncalibrated_panic_rmse_m": 0.44216038821912135,
+      "uncalibrated_panic_clamped": 34,
+      "constant_velocity_rmse_m": 0.12792441194514342,
+      "constant_velocity_ade_m": 0.06354498314205985,
+      "constant_velocity_fde_m": 0.11033256162875606,
+      "stationary_rmse_m": 0.23720093493668487,
+      "stationary_ade_m": 0.13636604791043944,
+      "stationary_fde_m": 0.21749522278086697
     }
   ],
   "macroscopic_flow": {
@@ -221,82 +236,144 @@
       "anisotropy_lambda": 0.25,
       "radius": 0.2,
       "n_agents": 60,
-      "duration": 30.0
+      "duration": 30.0,
+      "seeds": [
+        7,
+        11,
+        19
+      ]
     },
-    "method": "Middle 60% steady-state discharge (q20\u2013q80) of real HERMES runs vs paired synthetic bottleneck hall.",
+    "measurement_plane": "bottleneck throat (y = 6.2 m)",
+    "estimator": "unbiased middle 60% steady-state discharge (n_mid - 1) / (q80 - q20)",
+    "method": "Middle 60% steady-state throat discharge (q20\u2013q80) of real HERMES runs vs 3-seed synthetic bottleneck hall.",
     "runs": [
       {
         "run": "ao-240-400",
         "width_m": 2.4,
         "split": "train",
-        "observed_flow_ped_s": 5.997375136033984,
-        "observed_specific_flow": 2.498906306680827,
-        "simulated_flow_ped_s": 6.4853053846625786,
-        "simulated_specific_flow": 2.702210576942741,
-        "relative_error_pct": 8.13573000789907,
-        "sim_evacuated": 60,
+        "observed_flow_ped_s": 5.9688162068147745,
+        "observed_specific_flow": 2.4870067528394895,
+        "simulated_flow_ped_s": 6.311477460609143,
+        "simulated_flow_sd": 0.2542947763119703,
+        "simulated_flow_ci95": [
+          5.679774216871463,
+          6.9431807043468226
+        ],
+        "seed_flows": [
+          6.582214177032191,
+          6.274557342833411,
+          6.077660861961823
+        ],
+        "simulated_specific_flow": 2.6297822752538096,
+        "relative_error_pct": 5.740857850559074,
+        "sim_evacuated_mean": 60.0,
         "sim_agents": 60,
-        "sim_censored": false
+        "sim_censored_runs": 0
       },
       {
         "run": "ao-300-400",
         "width_m": 3.0,
         "split": "validation",
-        "observed_flow_ped_s": 7.1579850184713925,
-        "observed_specific_flow": 2.3859950061571307,
-        "simulated_flow_ped_s": 7.5385053591989655,
-        "simulated_specific_flow": 2.5128351197329883,
-        "relative_error_pct": 5.3160259450897005,
-        "sim_evacuated": 60,
+        "observed_flow_ped_s": 7.12357162895951,
+        "observed_specific_flow": 2.3745238763198366,
+        "simulated_flow_ped_s": 7.821845649426457,
+        "simulated_flow_sd": 0.13152239337113736,
+        "simulated_flow_ci95": [
+          7.495125912113553,
+          8.148565386739362
+        ],
+        "seed_flows": [
+          7.964998526249098,
+          7.706353606144845,
+          7.794184815885428
+        ],
+        "simulated_specific_flow": 2.6072818831421523,
+        "relative_error_pct": 9.802302227554618,
+        "sim_evacuated_mean": 60.0,
         "sim_agents": 60,
-        "sim_censored": false
+        "sim_censored_runs": 0
       },
       {
         "run": "ao-360-400",
         "width_m": 3.6,
         "split": "train",
-        "observed_flow_ped_s": 9.223442588192095,
-        "observed_specific_flow": 2.562067385608915,
-        "simulated_flow_ped_s": 8.27543286320603,
-        "simulated_specific_flow": 2.298731350890564,
-        "relative_error_pct": -10.278263413269492,
-        "sim_evacuated": 60,
+        "observed_flow_ped_s": 9.179311283942372,
+        "observed_specific_flow": 2.5498086899839922,
+        "simulated_flow_ped_s": 8.66344902193395,
+        "simulated_flow_sd": 0.022114724934045378,
+        "simulated_flow_ci95": [
+          8.608512999740302,
+          8.718385044127597
+        ],
+        "seed_flows": [
+          8.67129627809139,
+          8.680570024690864,
+          8.638480763019595
+        ],
+        "simulated_specific_flow": 2.406513617203875,
+        "relative_error_pct": -5.619836238812761,
+        "sim_evacuated_mean": 60.0,
         "sim_agents": 60,
-        "sim_censored": false
+        "sim_censored_runs": 0
       },
       {
         "run": "ao-440-400",
         "width_m": 4.4,
         "split": "validation",
-        "observed_flow_ped_s": 11.155532722876258,
-        "observed_specific_flow": 2.5353483461082402,
-        "simulated_flow_ped_s": 8.917327389746092,
-        "simulated_specific_flow": 2.026665315851384,
-        "relative_error_pct": -20.063634689003756,
-        "sim_evacuated": 60,
+        "observed_flow_ped_s": 11.101900354016276,
+        "observed_specific_flow": 2.523159171367335,
+        "simulated_flow_ped_s": 9.84326062415458,
+        "simulated_flow_sd": 0.3810160817848771,
+        "simulated_flow_ci95": [
+          8.896764206609419,
+          10.78975704169974
+        ],
+        "seed_flows": [
+          9.621154940642256,
+          9.625413703684705,
+          10.283213228136777
+        ],
+        "simulated_specific_flow": 2.2371046873078586,
+        "relative_error_pct": -11.33715570962016,
+        "sim_evacuated_mean": 60.0,
         "sim_agents": 60,
-        "sim_censored": false
+        "sim_censored_runs": 0
       },
       {
         "run": "ao-500-400",
         "width_m": 5.0,
         "split": "train",
-        "observed_flow_ped_s": 14.335586452561476,
-        "observed_specific_flow": 2.867117290512295,
-        "simulated_flow_ped_s": 9.768674363056649,
-        "simulated_specific_flow": 1.9537348726113297,
-        "relative_error_pct": -31.85716960110002,
-        "sim_evacuated": 60,
+        "observed_flow_ped_s": 14.266665363847238,
+        "observed_specific_flow": 2.8533330727694475,
+        "simulated_flow_ped_s": 10.585443474680867,
+        "simulated_flow_sd": 0.3871079429604137,
+        "simulated_flow_ci95": [
+          9.623814035054808,
+          11.547072914306925
+        ],
+        "seed_flows": [
+          10.560114883178095,
+          10.211621798704419,
+          10.984593742160085
+        ],
+        "simulated_specific_flow": 2.1170886949361734,
+        "relative_error_pct": -25.80295952335753,
+        "sim_evacuated_mean": 60.0,
         "sim_agents": 60,
-        "sim_censored": false
+        "sim_censored_runs": 0
       }
     ],
-    "mean_abs_pct_error": 15.130164731272407
+    "mean_abs_pct_error": 11.660622309980829,
+    "train_mape_pct": 12.387884537576454,
+    "validation_mape_pct": 10.569728968587388
   },
-  "method": "Dual protocol: (A) causal past-only 0.5 s local forecast (0.25 s backward velocity, active discharge q10\u2013q90) and (B) macroscopic steady-state Q(b) scaling (q20\u2013q80). Legacy centered-velocity results retained for audit.",
+  "method": "Dual protocol: (A) strictly causal past-only 0.5 s local forecast (0.25 s backward velocity, past-only crowd membership, exact 16 Hz 128-step snapshots, post-hoc q10\u2013q90 active-discharge filtering) and (B) 3-seed macroscopic throat-plane Q(b) scaling (unbiased q20\u2013q80 estimator). Legacy centered-velocity results retained for audit.",
   "limitations": [
     "Local forecasts condition on measured initial neighbors inside the camera window, not full free-running trajectories.",
     "Over a 0.5 s window, human momentum makes constant-velocity extrapolation a very strong short-horizon baseline.",
+    "Repeated observations draw from overlapping participants across time windows, so predictions are not statistically independent.",
+    "Active-discharge frame selection (q10\u2013q90) is post-hoc regime filtering applied after the trial; it never supplies prediction features.",
+    "Protocol A calibration hits the lower boundary of the compact 6-point search grid; Protocol B evaluates a separate prescribed parameter set without train/validation refitting.",
     "Assumed shoulder radius (0.18 m causal / 0.20 m legacy); head-tracked coordinates omit exact shoulder orientation.",
     "Macroscopic comparison pairs real ~350-tracked-participant trials against smaller 60-agent synthetic rooms over the middle 60% discharge.",
     "No physical contact force sensors were deployed in HERMES; these data cannot validate injury or crushing thresholds.",
