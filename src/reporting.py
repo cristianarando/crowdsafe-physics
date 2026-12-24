@@ -161,9 +161,10 @@ Helbing, D., Farkas, I., & Vicsek, T. (2000). *Simulating dynamical features of 
 
 Code and documentation are available under the [MIT license](LICENSE). Citation metadata is in [CITATION.cff](CITATION.cff). This repository is an independently implemented research artifact and does not claim exact reproduction of every experiment in the original paper.
 '''
+    report_date = summary.get("generated_date", "Archived synthetic benchmark")
     paper = rf'''# Mitigating the Faster-is-Slower Effect and Crushing Pressures in Bottleneck Evacuations via Evolutionary Obstacle Optimization
 
-**CrowdSafe-Physics contributors · Reproducible computational research manuscript · 26 October 2026**
+**CrowdSafe-Physics contributors · Reproducible computational research manuscript · {report_date}**
 
 This manuscript reports the archived numerical experiment. It is not peer reviewed, clinically validated, or a building-design certification. “Crushing pressure” below denotes a two-dimensional normal-force-per-circumference proxy, not measured tissue stress.
 

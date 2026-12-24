@@ -277,7 +277,16 @@ def validate_scenario(request: dict):
         raw_controls = request.get("controls", request)
         controls = Controls(**raw_controls)
         physics = _physics_from_controls(controls)
-        pillars = (Pillar(x=6.0, y=4.45, radius=0.45),) if (controls.pillar and controls.room is None) else ()
+        if controls.pillar and controls.room is None:
+            report = Path("outputs/data/benchmark_summary.json")
+            design = (
+                json.loads(report.read_text(encoding="utf-8"))["selected_pillar"]
+                if report.exists()
+                else dict(x=6.0, y=4.45, radius=0.45)
+            )
+            pillars = (Pillar(**design),)
+        else:
+            pillars = ()
         room = room_from_dict(controls.room) if controls.room is not None else Room(exit_width=controls.exit_width, pillars=pillars)
         if room.width > 50 or room.height > 50 or len(room.pillars) > 30 or len(room.interior_segments) > 60:
             raise ValueError("Interactive geometry limit: 50 m dimensions, 30 pillars and 60 wall segments.")
@@ -568,6 +577,8 @@ async def websocket_simulation(websocket: WebSocket):
             try:
                 message = await asyncio.wait_for(websocket.receive_json(), timeout=0.03 if playing else 60)
             except asyncio.TimeoutError:
+                if not playing:
+                    continue
                 message = {"action": "tick"}
             except json.JSONDecodeError:
                 await websocket.send_json({"error": "Commands must contain valid JSON."})

@@ -32,23 +32,29 @@ def semi_implicit_euler(positions, velocities, force, mass, dt, max_speed):
 
 
 def velocity_verlet(positions, velocities, force_function, mass, dt, max_speed, initial_force=None):
-    r"""Advance generalized Verlet using three endpoint corrector iterations.
+    r"""Advance generalized Verlet using residual-checked endpoint iteration.
 
     force_function(x,v) returns (N,2) Newtons. Pass ``initial_force`` when
     already evaluated at ``(positions, velocities)`` to avoid a redundant
     O(N²) kernel call. For velocity-independent force this reduces exactly to
-    standard velocity Verlet. With damping, fixed-point iteration approximates
-    v_new=v_old+dt*(a_old+a(x_new,v_new))/2 (2nd-order accurate, not symplectic;
-    explicit stability still requires dt * gamma <= 2). Velocity clamping only
-    adjusts displacement for the specific rows whose speed exceeds max_speed.
+    standard velocity Verlet. With damping, up to five fixed-point iterations
+    approximate v_new=v_old+dt*(a_old+a(x_new,v_new))/2 with early stopping
+    at residual <= 1e-10 m/s (2nd-order accurate, not symplectic; explicit
+    stability still requires dt * gamma <= 2). Velocity clamping only adjusts
+    displacement for the specific rows whose speed exceeds max_speed.
     """
     f0 = force_function(positions, velocities) if initial_force is None else initial_force
     acceleration = f0 / mass
     next_position = positions + dt * velocities + 0.5 * dt * dt * acceleration
     estimate = velocities + dt * acceleration
-    for _ in range(3):
-        endpoint = force_function(next_position, estimate) / mass
-        estimate = velocities + 0.5 * dt * (acceleration + endpoint)
+    if len(positions):
+        for _ in range(5):
+            endpoint = force_function(next_position, estimate) / mass
+            next_estimate = velocities + 0.5 * dt * (acceleration + endpoint)
+            residual = float(np.max(np.linalg.norm(next_estimate - estimate, axis=1)))
+            estimate = next_estimate
+            if residual <= 1e-10:
+                break
     clamped_mask = np.linalg.norm(estimate, axis=1) > max_speed
     next_velocity, count = clamp_velocity(estimate, max_speed)
     # Only adjust displacement for rows where the speed safeguard actually fired.

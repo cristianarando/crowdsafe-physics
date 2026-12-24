@@ -1,5 +1,7 @@
 """Bounded research jobs: sampled Pareto search and Saltelli sensitivity."""
+import warnings
 import numpy as np
+from scipy.stats import qmc
 from src.analytics.studies import run_study, METRICS, statistics
 
 
@@ -14,13 +16,21 @@ def sobol_indices(a,b,ab):
 
 
 def sensitivity(request,build,progress,cancelled):
-    rng=np.random.default_rng(request.get('search_seed',2026))
-    fields=list(request['bounds']);n=request.get('samples',8)
-    bounds=np.asarray([request['bounds'][field] for field in fields])
-    a=rng.uniform(bounds[:,0],bounds[:,1],size=(n,len(fields)))
-    b=rng.uniform(bounds[:,0],bounds[:,1],size=(n,len(fields)))
+    search_seed = int(request.get('search_seed', 2026))
+    fields=list(request['bounds']);n=int(request.get('samples',8))
+    d = len(fields)
+    bounds=np.asarray([request['bounds'][field] for field in fields], dtype=float)
+    sampler = qmc.Sobol(d=2 * d, scramble=True, seed=search_seed)
+    if n > 0 and (n & (n - 1)) == 0:
+        unit = sampler.random_base2(m=n.bit_length() - 1)
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            unit = sampler.random(n=n)
+    a = qmc.scale(unit[:, :d], bounds[:, 0], bounds[:, 1])
+    b = qmc.scale(unit[:, d:], bounds[:, 0], bounds[:, 1])
     arrays=[a,b]
-    for column in range(len(fields)):
+    for column in range(d):
         hybrid=a.copy();hybrid[:,column]=b[:,column];arrays.append(hybrid)
     candidates=[dict(request['controls'],**dict(zip(fields,row.tolist()))) for matrix in arrays for row in matrix]
     result=run_study(dict(candidates=candidates,seeds=request['seeds']),build,progress,cancelled)
@@ -28,10 +38,10 @@ def sensitivity(request,build,progress,cancelled):
         return result
     estimates={}
     for metric in ('restricted_mean_evacuation_time','peak_pressure','exposure_agent_seconds'):
-        values=np.array([s['metrics'][metric]['mean'] for s in result['summaries']]).reshape(len(fields)+2,n)
+        values=np.array([s['metrics'][metric]['mean'] for s in result['summaries']]).reshape(d+2,n)
         estimates[metric]=sobol_indices(values[0],values[1],values[2:])
     result.update(kind='sobol',fields=fields,bounds=request['bounds'],samples=n,indices=estimates,
-        note='Saltelli first-order and Jansen total-order Monte Carlo estimates. Small budgets can yield negative or >1 estimates; convergence must be checked. Seeds are common across sample points.')
+        note='Quasi-Monte Carlo Sobol sampling with Saltelli first-order and Jansen total-order estimates. Small budgets can still yield negative or >1 estimates; convergence must be checked. Seeds are common across sample points.')
     return result
 
 
