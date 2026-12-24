@@ -1,0 +1,40 @@
+name: Scientific Validation / Numerical Issue
+description: Report a physical discrepancy, equation mismatch, numerical instability, or benchmark flaw
+title: "[Science]: "
+labels: ["scientific-validation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Research accuracy matters more than favorable metrics. Please include exact SI units, equations, references, and seeds whenever possible.
+  - type: textarea
+    id: question
+    attributes:
+      label: Physical Question or Finding
+      description: What equation, assumption, numerical method, or empirical protocol is affected?
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Affected Module(s)
+      placeholder: "src/physics/forces.py, src/empirical.py"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Analytic Derivation, Test Case, or Data Evidence
+      description: Show the mismatch between theory/data and current code (include SI units and seeds).
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Literature References (DOI / Citation)
+      placeholder: "e.g., Helbing, Farkas & Vicsek (2000), doi:10.1038/35035023"
+  - type: textarea
+    id: proposed_test
+    attributes:
+      label: Suggested Invariant or Regression Test
+      description: What independent check should fail before the fix and pass afterward?
