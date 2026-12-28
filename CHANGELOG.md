@@ -6,6 +6,17 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Set `SimulationConfig(spatial=False)` to replay dense trajectories or
+  `spatial=True` to request tree queries. Saved configurations record the
+  selection. Automatic selection remains the default.
+
+### Fixed
+
+- Honor NumPy boolean overrides in neighbor searches and retain near-contact
+  candidates when single-precision positions are paired with double-precision radii.
+
 ### Changed
 
 - Use spatial neighbor searches for pair forces and local density in large

@@ -157,14 +157,18 @@ def boundary_forces(positions, velocities, radii, room: Room, physics: Physics):
     return force.sum(axis=1), load
 
 
-def total_forces(positions, velocities, radii, room: Room, physics: Physics, desired_speed, directions=None):
+def total_forces(positions, velocities, radii, room: Room, physics: Physics, desired_speed, directions=None, *, spatial=None):
     r"""Assemble m*dv/dt = f_desired + sum_j f_ij + sum_W f_iW.
 
     Pair tensor reduction over axis 1 adds neighbors, not Cartesian axes.
+    The keyword spatial selects dense (False), tree (True) or automatic
+    (None) neighbor evaluation for pair forces only.
     All outputs are Newtons except the diagnostic overlap matrix (meters).
     """
     eff_directions = desired_directions(positions, radii, room) if directions is None else directions
-    pair, normal, compression, overlap = pair_forces(positions, velocities, radii, physics, directions=eff_directions)
+    pair, normal, compression, overlap = pair_forces(
+        positions, velocities, radii, physics, directions=eff_directions, spatial=spatial
+    )
     boundary, boundary_load = boundary_forces(positions, velocities, radii, room, physics)
     drive = desired_force(velocities, eff_directions, desired_speed, physics)
     return ForceResult(drive + pair.sum(axis=1) + boundary, normal, compression, boundary_load, overlap)

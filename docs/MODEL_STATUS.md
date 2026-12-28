@@ -39,14 +39,16 @@ conservation reporting).
 
 ## Spatial neighbor evaluation
 
-At 256 or more active agents, the pair force and local density kernels
+By default, at 256 or more active agents, the pair force and local density kernels
 use a SciPy `cKDTree` if the central 80% of coordinates on either axis
 span more than twice the respective query radius. Trimming the outer
 10% at each end keeps a few outliers from triggering an expensive tree
 search for a compact crowd. This heuristic only selects the algorithm.
 Both paths include all agents. The tree can still be slower for clusters
 with many outliers.
-Pass `spatial=False` or `spatial=True` to either kernel to compare the two paths.
+Set `SimulationConfig.spatial` to `False` for dense evaluation or `True` for tree
+queries whenever at least two agents remain. The default is `None` (automatic).
+The same keyword works on `total_forces`, `pair_forces` and `local_crowd_densities`.
 
 For a crowd of size `n > 1`, let `R` be the largest current body radius
 and `ε = 1e-8 N`. The force search radius in meters is
@@ -57,9 +59,15 @@ pedestrian by `ε` per evaluation, before floating-point roundoff. Contact
 and sliding terms are retained in full. Density uses its own kernel radius,
 including points on the circle and the original boundary clipping.
 
+For positions below double precision, the tree query includes a relative
+margin of four machine epsilons of the position type. This retains candidates
+whose distance rounds down in the dense calculation near contact, particularly
+when social repulsion is disabled. The overlap calculation is unchanged.
+
 The bound applies to instantaneous forces. Small differences can accumulate
-in trajectories, so use the dense kernel for strict comparisons with archived
-large-scene results. The public force tensors still require quadratic space.
+in trajectories, so [replay in dense mode](USAGE_GUIDE.md#replay-a-dense-trajectory)
+when comparing with archived runs that evaluated all pairs. The public force
+tensors still require quadratic space.
 
 ## Interpretation limits
 

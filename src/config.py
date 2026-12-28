@@ -9,6 +9,17 @@ experimental choices, not a claim of an exact reproduction of the Nature study.
 from dataclasses import asdict, dataclass, field
 import math
 
+import numpy as np
+
+
+def normalize_spatial(spatial):
+    """Return a JSON-safe neighbor search setting for kernels and saved runs."""
+    if spatial is None:
+        return None
+    if isinstance(spatial, (bool, np.bool_)):
+        return bool(spatial)
+    raise ValueError("spatial must be None, True or False.")
+
 
 @dataclass(frozen=True)
 class Physics:
@@ -203,6 +214,8 @@ class SimulationConfig:
 
     Default 60 agents occupy a jittered, separated upstream lattice. The same
     seed gives identical initial bodies in baseline and pillar experiments.
+    Set spatial=False for dense forces and densities, True for a neighbor
+    tree, or leave it at None to select automatically at each evaluation.
     """
     n_agents: int = 60
     desired_speed: float = 5.0
@@ -219,6 +232,7 @@ class SimulationConfig:
     congestion_weight: float = 0.0
     physics: Physics = field(default_factory=Physics)
     room: Room = field(default_factory=Room)
+    spatial: bool | None = None
 
     def __post_init__(self):
         r"""Check scalar domains and a conservative elastic timestep limit.
@@ -227,6 +241,7 @@ class SimulationConfig:
         preliminary check; multi-contact friction still requires convergence
         studies. It is not a general proof of stability.
         """
+        object.__setattr__(self, "spatial", normalize_spatial(self.spatial))
         if isinstance(self.n_agents, bool) or not isinstance(self.n_agents, int) or self.n_agents < 1:
             raise ValueError("Crowd size must be a positive integer.")
         if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
