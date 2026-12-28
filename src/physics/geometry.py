@@ -5,7 +5,7 @@ In LaTeX: $q=a+\operatorname{clip}((p-a)\cdot u/(u\cdot u),0,1)u$.
 Clipping is essential: door jambs are endpoints, not infinite walls.
 """
 import numpy as np
-from src.config import Room
+from src.config import Room, normalize_spatial
 
 
 def wall_segments(room: Room):
@@ -113,6 +113,7 @@ def neighbor_pairs(positions, radius, spatial):
     recheck boundary points with their original distance comparison.
     """
     n = len(positions)
+    spatial = normalize_spatial(spatial)
     if spatial is False or n < 2 or (spatial is None and n < 256):
         return None
     if spatial is None:
@@ -125,4 +126,9 @@ def neighbor_pairs(positions, radius, spatial):
 
     from scipy.spatial import cKDTree
 
+    # The tree uses double precision. A low-precision subtraction and
+    # 2-D norm can round down across the contact threshold. Include a
+    # narrow margin for candidates and keep the original overlap test.
+    if positions.dtype.kind == "f" and positions.dtype.itemsize < 8:
+        radius = float(radius) * (1.0 + 4.0 * float(np.finfo(positions.dtype).eps))
     return cKDTree(positions).query_pairs(np.nextafter(radius, np.inf), output_type="ndarray")

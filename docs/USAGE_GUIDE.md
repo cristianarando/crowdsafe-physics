@@ -244,6 +244,40 @@ The public kernels in `src.physics.forces` accept floating NumPy arrays: positio
 
 Run `python -m scripts.benchmark_neighbors` from the repository root to compare dense and tree kernels on seeded scenes of 100, 300 and 600 agents. The script reports median milliseconds over ten alternating runs per path, plus the largest difference in resultant force (N) and a check for identical densities.
 
+### Replay a dense trajectory
+
+Set `SimulationConfig(spatial=False)` to evaluate all pairs throughout a run.
+The default `None` lets each kernel choose automatically. Use `True` to
+request a tree even for small crowds. Saved runs record the choice in
+`config.spatial`. A missing field in an older file does not identify the algorithm.
+
+This example uses a short dense run as a stand-in for a recorded archive.
+For a real comparison, read the archived JSON instead of saving a new reference
+and match its room, seed, physics, integrator, time step and sampling interval.
+Use the same software environment for exact comparisons. Each run has a unique
+`run_id`, so compare the sampled times, agent IDs and coordinates directly.
+
+```python
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from src.config import Room, SimulationConfig
+from src.simulation import simulate
+
+config = SimulationConfig(n_agents=300, room=Room(width=24, height=20),
+                          seed=41, duration=0.015, sample_interval=0.003,
+                          spatial=False)
+with TemporaryDirectory() as directory:
+    simulate(config).save(directory, "reference")
+    archive = json.loads((Path(directory) / "reference.json").read_text(encoding="utf-8"))
+
+replay = simulate(config)
+assert archive["frames"]
+for old, new in zip(archive["frames"], replay.frames, strict=True):
+    for key in ("time", "ids", "positions"):
+        assert old[key] == new[key], (old["time"], key)
+```
+
 ## 6. Reading the data
 
 Each run JSON has `config`, `metrics`, `telemetry`, `exit_times`, `frames`, and `snapshot`. Frames are intentionally omitted for nonrepresentative benchmark replicates; their full time-series telemetry and scalar metrics are still saved. The benchmark summary records dependency versions and the exact seeds/configuration.

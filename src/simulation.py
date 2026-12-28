@@ -334,10 +334,18 @@ class Simulation:
                             self.group_force[i]=delta/length*min(160,self.config.cohesion*(length-.8))
             self.route_time = self.time
         physics=self.config.physics if self.config.movement_model=='hfv' else replace(self.config.physics,k=0,kappa=0)
-        result=total_forces(positions, velocities, self.radii, self.config.room,
-                            physics, self.config.desired_speed*self.speed_factors*(self.time >= self.start_times), self.route_directions)
+        result = total_forces(
+            positions, velocities, self.radii, self.config.room, physics,
+            self.config.desired_speed * self.speed_factors * (self.time >= self.start_times),
+            self.route_directions, spatial=self.config.spatial,
+        )
         result.total+=self.group_force*(self.time>=self.start_times)[:,None]
         return result
+
+    def densities(self):
+        """Return local density (ped/m²) for each active agent, shape (N,)."""
+        room = self.config.room
+        return local_crowd_densities(self.positions, room.width, room.height, spatial=self.config.spatial)
 
     def frame(self, pressure):
         r"""Return a JSON-ready sampled state with SI positions and N/m colors."""
@@ -365,7 +373,7 @@ class Simulation:
             self.last_arch_active = bool(active)
             self.last_arch_members = [int(self.ids[m]) for m in members] if members else []
             self.arch.update(self.time, active)
-            densities = local_crowd_densities(self.positions, c.room.width, c.room.height)
+            densities = self.densities()
             peak_density = float(np.max(densities, initial=0.0))
             self.telemetry.sample(self.time, pressure, len(self.ids), active, peak_density=peak_density)
             self._sample_areas(pressure)
@@ -419,7 +427,7 @@ class Simulation:
             # Evaluate final state honestly (censored runs may still hold an active arch).
             final = self.forces(self.positions, self.velocities)
             final_pressure = radial_pressure(final.pair_normal, self.radii)
-            final_densities = local_crowd_densities(self.positions, c.room.width, c.room.height)
+            final_densities = self.densities()
             if len(self.ids) >= 2:
                 final_active, final_members, _ = detect_arch(
                     self.positions, self.velocities, self.radii, final.compression, c.room

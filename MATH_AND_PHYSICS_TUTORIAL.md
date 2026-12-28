@@ -209,18 +209,19 @@ The links below are generated from the current Python AST in source order. Each 
 
 | Module | Function or method | Source line |
 |---|---|---:|
-| `src/config.py` | `Physics.__post_init__` | [L33](src/config.py#L33) |
-| `src/config.py` | `Pillar.__post_init__` | [L57](src/config.py#L57) |
-| `src/config.py` | `Exit.__post_init__` | [L69](src/config.py#L69) |
-| `src/config.py` | `SpawnZone.__post_init__` | [L85](src/config.py#L85) |
-| `src/config.py` | `MeasurementLine.__post_init__` | [L103](src/config.py#L103) |
-| `src/config.py` | `MeasurementArea.__post_init__` | [L119](src/config.py#L119) |
-| `src/config.py` | `Room.openings` | [L147](src/config.py#L147) |
-| `src/config.py` | `Room.__post_init__` | [L150](src/config.py#L150) |
-| `src/config.py` | `Room.exit_limits` | [L195](src/config.py#L195) |
-| `src/config.py` | `SimulationConfig.__post_init__` | [L223](src/config.py#L223) |
-| `src/config.py` | `SimulationConfig.to_dict` | [L253](src/config.py#L253) |
-| `src/config.py` | `room_from_dict` | [L258](src/config.py#L258) |
+| `src/config.py` | `normalize_spatial` | [L15](src/config.py#L15) |
+| `src/config.py` | `Physics.__post_init__` | [L44](src/config.py#L44) |
+| `src/config.py` | `Pillar.__post_init__` | [L68](src/config.py#L68) |
+| `src/config.py` | `Exit.__post_init__` | [L80](src/config.py#L80) |
+| `src/config.py` | `SpawnZone.__post_init__` | [L96](src/config.py#L96) |
+| `src/config.py` | `MeasurementLine.__post_init__` | [L114](src/config.py#L114) |
+| `src/config.py` | `MeasurementArea.__post_init__` | [L130](src/config.py#L130) |
+| `src/config.py` | `Room.openings` | [L158](src/config.py#L158) |
+| `src/config.py` | `Room.__post_init__` | [L161](src/config.py#L161) |
+| `src/config.py` | `Room.exit_limits` | [L206](src/config.py#L206) |
+| `src/config.py` | `SimulationConfig.__post_init__` | [L237](src/config.py#L237) |
+| `src/config.py` | `SimulationConfig.to_dict` | [L268](src/config.py#L268) |
+| `src/config.py` | `room_from_dict` | [L273](src/config.py#L273) |
 | `src/physics/geometry.py` | `wall_segments` | [L11](src/physics/geometry.py#L11) |
 | `src/physics/geometry.py` | `segment_distances` | [L46](src/physics/geometry.py#L46) |
 | `src/physics/geometry.py` | `desired_directions` | [L67](src/physics/geometry.py#L67) |
@@ -277,13 +278,14 @@ The links below are generated from the current Python AST in source order. Each 
 | `src/simulation.py` | `SimulationResult.save` | [L220](src/simulation.py#L220) |
 | `src/simulation.py` | `Simulation.__init__` | [L244](src/simulation.py#L244) |
 | `src/simulation.py` | `Simulation.forces` | [L302](src/simulation.py#L302) |
-| `src/simulation.py` | `Simulation.frame` | [L342](src/simulation.py#L342) |
-| `src/simulation.py` | `Simulation.step` | [L347](src/simulation.py#L347) |
-| `src/simulation.py` | `Simulation._observe_gates` | [L439](src/simulation.py#L439) |
-| `src/simulation.py` | `Simulation._sample_areas` | [L461](src/simulation.py#L461) |
-| `src/simulation.py` | `Simulation.gate_metrics` | [L490](src/simulation.py#L490) |
-| `src/simulation.py` | `Simulation.result` | [L504](src/simulation.py#L504) |
-| `src/simulation.py` | `simulate` | [L515](src/simulation.py#L515) |
+| `src/simulation.py` | `Simulation.densities` | [L345](src/simulation.py#L345) |
+| `src/simulation.py` | `Simulation.frame` | [L350](src/simulation.py#L350) |
+| `src/simulation.py` | `Simulation.step` | [L355](src/simulation.py#L355) |
+| `src/simulation.py` | `Simulation._observe_gates` | [L447](src/simulation.py#L447) |
+| `src/simulation.py` | `Simulation._sample_areas` | [L469](src/simulation.py#L469) |
+| `src/simulation.py` | `Simulation.gate_metrics` | [L498](src/simulation.py#L498) |
+| `src/simulation.py` | `Simulation.result` | [L512](src/simulation.py#L512) |
+| `src/simulation.py` | `simulate` | [L523](src/simulation.py#L523) |
 | `src/optimization/pillar_evolver.py` | `fitness` | [L18](src/optimization/pillar_evolver.py#L18) |
 | `src/optimization/pillar_evolver.py` | `feasible_pillar` | [L32](src/optimization/pillar_evolver.py#L32) |
 | `src/optimization/pillar_evolver.py` | `optimize_pillar` | [L71](src/optimization/pillar_evolver.py#L71) |

@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from src import __version__
 from src.config import SimulationConfig, Room, Pillar, Physics, room_from_dict
 from src.simulation import Simulation, compute_initial_capacity
-from src.analytics.telemetry import radial_pressure, rolling_flow, local_crowd_densities
+from src.analytics.telemetry import radial_pressure, rolling_flow
 from src.analytics.voronoi import compute_voronoi_cells, export_room_dxf, export_room_svg
 from src.physics.geometry import wall_segments, desired_directions
 from src.presets import PHYSICS_PRESETS, SCENARIO_PRESETS, BUILDING_PRESETS
@@ -160,7 +160,7 @@ def packet(engine, playing, design_label, include_voronoi=True):
     """
     forces = engine.forces(engine.positions, engine.velocities)
     pressure = radial_pressure(forces.pair_normal, engine.radii)
-    densities = local_crowd_densities(engine.positions, engine.config.room.width, engine.config.room.height)
+    densities = engine.densities()
     want_polys = include_voronoi and len(engine.positions) <= 160
     vor_dens, _, vor_cells = compute_voronoi_cells(
         engine.positions, engine.config.room.width, engine.config.room.height,
