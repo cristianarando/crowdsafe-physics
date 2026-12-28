@@ -9,6 +9,7 @@ The requested 1600 N/m indicator is not a validated asphyxiation threshold.
 from dataclasses import dataclass, field
 import math
 import numpy as np
+from src.physics.geometry import neighbor_pairs
 
 
 def radial_pressure(normal_load, radii, boundary_load=None):
@@ -97,21 +98,30 @@ def _circle_rectangle_area(px: np.ndarray, py: np.ndarray, w: float, h: float, r
 
 
 def local_crowd_densities(positions: np.ndarray, room_width: float, room_height: float,
-                          kernel_radius: float = 1.0) -> np.ndarray:
+                          kernel_radius: float = 1.0, *, spatial=None) -> np.ndarray:
     r"""Compute exact boundary-clipped kernel crowd density (ped/m²) around each agent.
 
     Uses a circular disk of radius ``kernel_radius`` centered on each agent,
     counting active agents (including self) inside the disk and dividing by
     the exact intersection area with ``[0, W] x [0, H]`` (bounded below to
     avoid singularities when an agent is mid-exit outside the room).
+    Positions (N,2), room dimensions and radius are in meters. Set spatial
+    to True or False to override automatic tree selection at N >= 256.
     """
     pos = np.asarray(positions, dtype=float)
     if len(pos) == 0:
         return np.zeros(0, dtype=float)
     r = max(float(kernel_radius), 1e-6)
-    diff = pos[:, None, :] - pos[None, :, :]
-    dist_sq = np.sum(diff * diff, axis=2)
-    counts = np.sum(dist_sq <= r * r, axis=1).astype(float)
+    pairs = neighbor_pairs(pos, r, spatial)
+    if pairs is None:
+        diff = pos[:, None, :] - pos[None, :, :]
+        dist_sq = np.sum(diff * diff, axis=2)
+        counts = np.sum(dist_sq <= r * r, axis=1).astype(float)
+    else:
+        delta = pos[pairs[:, 0]] - pos[pairs[:, 1]]
+        inside_disk = np.sum(delta * delta, axis=1) <= r * r
+        # Each unordered pair contributes to both disks. Include self once.
+        counts = 1 + np.bincount(pairs[inside_disk].ravel(), minlength=len(pos))
     full_area = math.pi * r * r
     area = _circle_rectangle_area(pos[:, 0], pos[:, 1], float(room_width), float(room_height), r)
     inside = (pos[:, 0] >= 0.0) & (pos[:, 0] <= room_width) & (pos[:, 1] >= 0.0) & (pos[:, 1] <= room_height)

@@ -37,6 +37,30 @@ dual-protocol HERMES validation, and a separate multi-floor capacity network
 solver (`src/building.py`, with FIFO merge dispatch and `in_transit`
 conservation reporting).
 
+## Spatial neighbor evaluation
+
+At 256 or more active agents, the pair force and local density kernels
+use a SciPy `cKDTree` if the central 80% of coordinates on either axis
+span more than twice the respective query radius. Trimming the outer
+10% at each end keeps a few outliers from triggering an expensive tree
+search for a compact crowd. This heuristic only selects the algorithm.
+Both paths include all agents. The tree can still be slower for clusters
+with many outliers.
+Pass `spatial=False` or `spatial=True` to either kernel to compare the two paths.
+
+For a crowd of size `n > 1`, let `R` be the largest current body radius
+and `ε = 1e-8 N`. The force search radius in meters is
+`2R + B log(max(1, A(n−1)/ε))`. Beyond it, each exponential repulsion is
+at most `ε/(n−1)` and the angular weight cannot increase that force.
+The triangle inequality therefore bounds the omitted force on each
+pedestrian by `ε` per evaluation, before floating-point roundoff. Contact
+and sliding terms are retained in full. Density uses its own kernel radius,
+including points on the circle and the original boundary clipping.
+
+The bound applies to instantaneous forces. Small differences can accumulate
+in trajectories, so use the dense kernel for strict comparisons with archived
+large-scene results. The public force tensors still require quadratic space.
+
 ## Interpretation limits
 
 - **HERMES local forecasts perform worse than constant velocity.** Under the
@@ -72,4 +96,4 @@ conservation reporting).
 
 See [ROADMAP.md](../ROADMAP.md) for the six-month plan, including regenerating
 archived `PAPER.md` / `outputs/data/` under `v0.3.0`, scaling the HERMES `Q(b)`
-reservoir to ~350 agents, and spatial neighbor acceleration.
+reservoir to ~350 agents, and benchmarking larger scenes.
