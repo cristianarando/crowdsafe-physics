@@ -9,9 +9,10 @@ Normal magnitudes are retained separately: vector cancellation must never
 hide compressive load when computing radial pressure in N/m.
 """
 from dataclasses import dataclass
+import math
 import numpy as np
 from src.config import Physics, Room
-from src.physics.geometry import desired_directions, segment_distances, wall_segments
+from src.physics.geometry import desired_directions, neighbor_pairs, segment_distances, wall_segments
 
 
 @dataclass
@@ -37,7 +38,7 @@ def desired_force(velocities, directions, desired_speed, physics: Physics):
     return physics.mass * (speed * directions - velocities) / physics.tau
 
 
-def pair_forces(positions, velocities, radii, physics: Physics, directions=None):
+def pair_forces(positions, velocities, radii, physics: Physics, directions=None, *, spatial=None):
     r"""Return pair forces (N,N,2), normal load, compression and overlap (N,N).
 
     Axis 0 is the receiving body i, axis 1 the source j. The relative velocity
@@ -51,39 +52,71 @@ def pair_forces(positions, velocities, radii, physics: Physics, directions=None)
     Johansson–Helbing–Shukla (2007) angular vision factor
     ``lambda + (1 - lambda) * (1 + cos(phi_ij)) / 2``, while elastic
     compression and tangential friction remain strictly reciprocal.
+
+    Positions (N,2) and radii (N,) are in meters, velocities (N,2) in m/s.
+    Forces and loads are in Newtons, overlaps in meters. At N >= 256 the
+    automatic path can omit distant social forces totaling at most 1e-8 N
+    per receiver. Set spatial=False for all pairs or True to force the tree.
     """
-    delta = positions[:, None, :] - positions[None, :, :]
-    distance = np.linalg.norm(delta, axis=2)
-    normal = delta / np.maximum(distance[..., None], 1e-12)
     n = len(positions)
-    orientation = np.sign(np.arange(n)[:, None] - np.arange(n)[None, :])
+    # Beyond 2*r_max + tail, each social term is at most 1e-8/(n-1) N.
+    # The vision weight is at most one and no contact can be omitted.
+    tail = physics.B * math.log(max(1.0, physics.A * (n - 1) / 1e-8))
+    pairs = neighbor_pairs(positions, 2 * radii.max(initial=0.0) + tail, spatial)
+    directional = directions is not None and physics.anisotropy_lambda < 1.0 and n > 0
+    if pairs is None:
+        # Broadcast views with receiver and source axes (N,1) and (1,N).
+        i, j = np.s_[:, None], np.s_[None, :]
+        indices = np.arange(n)
+        orientation = np.sign(indices[:, None] - indices[None, :])
+    else:
+        # Only the angular weight needs both directions evaluated separately.
+        if directional:
+            pairs = np.concatenate((pairs, pairs[:, ::-1]))
+        i, j = pairs.T
+        orientation = np.sign(i - j)
+    delta = positions[i] - positions[j]
+    distance = np.linalg.norm(delta, axis=-1)
+    normal = delta / np.maximum(distance[..., None], 1e-12)
     normal[..., 0] = np.where(distance < 1e-12, orientation, normal[..., 0])
     normal[..., 1] = np.where(distance < 1e-12, 0.0, normal[..., 1])
-    tangent = np.stack((-normal[..., 1], normal[..., 0]), axis=2)
-    signed_overlap = radii[:, None] + radii[None, :] - distance
+    tangent = np.stack((-normal[..., 1], normal[..., 0]), axis=-1)
+    signed_overlap = radii[i] + radii[j] - distance
     overlap = np.maximum(signed_overlap, 0.0)
-    np.fill_diagonal(overlap, 0.0)
+    if pairs is None:
+        np.fill_diagonal(overlap, 0.0)
     compression = physics.k * overlap
     # Clipping at 50 only guards pathological input overflow; normal runs are
     # far below it. Negative exponents underflow harmlessly at long distances.
     social = physics.A * np.exp(np.clip(signed_overlap / physics.B, -745, 50))
-    if directions is not None and physics.anisotropy_lambda < 1.0 and n > 0:
+    if directional:
         # Unit vector from receiver i toward source j is -normal[i, j].
         dir_arr = np.asarray(directions, dtype=float)
         dir_norm = np.linalg.norm(dir_arr, axis=1, keepdims=True)
         unit_dir = np.where(dir_norm > 1e-12, dir_arr / np.maximum(dir_norm, 1e-12), 0.0)
-        cos_phi = np.clip(-np.sum(normal * unit_dir[:, None, :], axis=2), -1.0, 1.0)
+        cos_phi = np.clip(-np.sum(normal * unit_dir[i], axis=-1), -1.0, 1.0)
         lam = physics.anisotropy_lambda
         vision_weight = lam + (1.0 - lam) * 0.5 * (1.0 + cos_phi)
-        np.fill_diagonal(vision_weight, 0.0)
         social = social * vision_weight
     normal_load = social + compression
-    np.fill_diagonal(normal_load, 0.0)
-    relative_velocity = velocities[None, :, :] - velocities[:, None, :]
-    sliding = np.sum(relative_velocity * tangent, axis=2)
+    if pairs is None:
+        np.fill_diagonal(normal_load, 0.0)
+    relative_velocity = velocities[j] - velocities[i]
+    sliding = np.sum(relative_velocity * tangent, axis=-1)
     friction = physics.kappa * overlap * sliding
     forces = normal_load[..., None] * normal + friction[..., None] * tangent
-    return forces, normal_load, compression, overlap
+    if pairs is None:
+        return forces, normal_load, compression, overlap
+
+    # Preserve the public tensor shapes and the original reduction order.
+    def expand(values, *, antisymmetric=False):
+        matrix = np.zeros((n, n, *values.shape[1:]), dtype=values.dtype)
+        matrix[i, j] = values
+        if not directional:
+            matrix[j, i] = -values if antisymmetric else values
+        return matrix
+
+    return expand(forces, antisymmetric=True), expand(normal_load), expand(compression), expand(overlap)
 
 
 def boundary_forces(positions, velocities, radii, room: Room, physics: Physics):

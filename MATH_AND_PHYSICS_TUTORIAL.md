@@ -50,7 +50,7 @@ $$d_{ij}=\|\mathbf x_i-\mathbf x_j\|,\quad r_{ij}=r_i+r_j,\quad
 \mathbf n_{ij}=\frac{\mathbf x_i-\mathbf x_j}{d_{ij}},\quad
 \mathbf t_{ij}=(-n_{ij,y},n_{ij,x}).$$
 
-The normal points from j toward i, so a positive normal force pushes i away from j. The tangent is a 90-degree rotation. In `pair_forces`:
+The normal points from j toward i, so a positive normal force pushes i away from j. The tangent is a 90-degree rotation. The dense calculation in `pair_forces` is equivalent to the following broadcast:
 
 ```python
 delta = positions[:, None, :] - positions[None, :, :]
@@ -62,6 +62,8 @@ tangent = np.stack((-normal[..., 1], normal[..., 0]), axis=2)
 The first view has shape `(N,1,2)`, the second `(1,N,2)`. Broadcasting creates `(N,N,2)` displacements without explicit nested Python loops. The first index is the receiving pedestrian, the second the source, and the last the Cartesian component. The norm collapses only the Cartesian axis, leaving `(N,N)` distances. Adding `[...,None]` restores the component axis for division.
 
 The diagonal represents self-interaction and must be zeroed. Distinct coincident centers are a geometric singularity. The implementation chooses opposite horizontal normals for opposite index orders, preserving pair antisymmetry. This fallback prevents NaNs but does not make coincident initialization physically sensible; initialization avoids it.
+
+For large crowds, [spatial neighbor evaluation](docs/MODEL_STATUS.md#spatial-neighbor-evaluation) applies the same equations to nearby pairs and fills distant entries of the returned tensors with zeros. Contacts are always included.
 
 ## 4. Three interaction mechanisms
 
@@ -222,10 +224,11 @@ The links below are generated from the current Python AST in source order. Each 
 | `src/physics/geometry.py` | `wall_segments` | [L11](src/physics/geometry.py#L11) |
 | `src/physics/geometry.py` | `segment_distances` | [L46](src/physics/geometry.py#L46) |
 | `src/physics/geometry.py` | `desired_directions` | [L67](src/physics/geometry.py#L67) |
-| `src/physics/forces.py` | `desired_force` | [L27](src/physics/forces.py#L27) |
-| `src/physics/forces.py` | `pair_forces` | [L40](src/physics/forces.py#L40) |
-| `src/physics/forces.py` | `boundary_forces` | [L89](src/physics/forces.py#L89) |
-| `src/physics/forces.py` | `total_forces` | [L127](src/physics/forces.py#L127) |
+| `src/physics/geometry.py` | `neighbor_pairs` | [L108](src/physics/geometry.py#L108) |
+| `src/physics/forces.py` | `desired_force` | [L28](src/physics/forces.py#L28) |
+| `src/physics/forces.py` | `pair_forces` | [L41](src/physics/forces.py#L41) |
+| `src/physics/forces.py` | `boundary_forces` | [L122](src/physics/forces.py#L122) |
+| `src/physics/forces.py` | `total_forces` | [L160](src/physics/forces.py#L160) |
 | `src/physics/integrator.py` | `clamp_velocity` | [L11](src/physics/integrator.py#L11) |
 | `src/physics/integrator.py` | `semi_implicit_euler` | [L23](src/physics/integrator.py#L23) |
 | `src/physics/integrator.py` | `velocity_verlet` | [L34](src/physics/integrator.py#L34) |
@@ -236,16 +239,16 @@ The links below are generated from the current Python AST in source order. Each 
 | `src/physics/routing.py` | `Router.waypoint` | [L144](src/physics/routing.py#L144) |
 | `src/physics/routing.py` | `Router.directions` | [L178](src/physics/routing.py#L178) |
 | `src/physics/routing.py` | `Router.cost` | [L187](src/physics/routing.py#L187) |
-| `src/analytics/telemetry.py` | `radial_pressure` | [L14](src/analytics/telemetry.py#L14) |
-| `src/analytics/telemetry.py` | `rolling_flow` | [L27](src/analytics/telemetry.py#L27) |
-| `src/analytics/telemetry.py` | `fruin_level_of_service` | [L40](src/analytics/telemetry.py#L40) |
-| `src/analytics/telemetry.py` | `_first_quadrant_disk_rect_area` | [L56](src/analytics/telemetry.py#L56) |
-| `src/analytics/telemetry.py` | `_signed_quadrant_area` | [L77](src/analytics/telemetry.py#L77) |
-| `src/analytics/telemetry.py` | `_circle_rectangle_area` | [L83](src/analytics/telemetry.py#L83) |
-| `src/analytics/telemetry.py` | `local_crowd_densities` | [L99](src/analytics/telemetry.py#L99) |
-| `src/analytics/telemetry.py` | `Telemetry.observe` | [L145](src/analytics/telemetry.py#L145) |
-| `src/analytics/telemetry.py` | `Telemetry.sample` | [L160](src/analytics/telemetry.py#L160) |
-| `src/analytics/telemetry.py` | `Telemetry.summary` | [L177](src/analytics/telemetry.py#L177) |
+| `src/analytics/telemetry.py` | `radial_pressure` | [L15](src/analytics/telemetry.py#L15) |
+| `src/analytics/telemetry.py` | `rolling_flow` | [L28](src/analytics/telemetry.py#L28) |
+| `src/analytics/telemetry.py` | `fruin_level_of_service` | [L41](src/analytics/telemetry.py#L41) |
+| `src/analytics/telemetry.py` | `_first_quadrant_disk_rect_area` | [L57](src/analytics/telemetry.py#L57) |
+| `src/analytics/telemetry.py` | `_signed_quadrant_area` | [L78](src/analytics/telemetry.py#L78) |
+| `src/analytics/telemetry.py` | `_circle_rectangle_area` | [L84](src/analytics/telemetry.py#L84) |
+| `src/analytics/telemetry.py` | `local_crowd_densities` | [L100](src/analytics/telemetry.py#L100) |
+| `src/analytics/telemetry.py` | `Telemetry.observe` | [L155](src/analytics/telemetry.py#L155) |
+| `src/analytics/telemetry.py` | `Telemetry.sample` | [L170](src/analytics/telemetry.py#L170) |
+| `src/analytics/telemetry.py` | `Telemetry.summary` | [L187](src/analytics/telemetry.py#L187) |
 | `src/analytics/voronoi.py` | `_clip_polygon_halfplane` | [L20](src/analytics/voronoi.py#L20) |
 | `src/analytics/voronoi.py` | `_polygon_area` | [L47](src/analytics/voronoi.py#L47) |
 | `src/analytics/voronoi.py` | `_octagonal_cap` | [L59](src/analytics/voronoi.py#L59) |

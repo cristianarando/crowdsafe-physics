@@ -6,7 +6,12 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- Nothing yet.
+### Changed
+
+- Use spatial neighbor searches for pair forces and local density in large
+  crowds (256 or more active agents). The force cutoff bounds neglected
+  social repulsion by 1e-8 N per agent per evaluation. Small crowds retain
+  the dense calculation. See the [numerical limits](docs/MODEL_STATUS.md#spatial-neighbor-evaluation).
 
 ## [0.3.0] - 2026-12-23
 

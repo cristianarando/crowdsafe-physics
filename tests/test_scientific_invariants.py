@@ -177,6 +177,28 @@ def test_local_crowd_density_exact_corner_area():
     assert implied_area == pytest.approx(mc_area, rel=5e-3)
 
 
+def test_spatial_density_counts_closed_disks_and_preserves_area_clipping():
+    # Include a duplicate center, a point on the boundary, a point just
+    # outside it and a pedestrian mid-exit outside the room.
+    pos = np.array([[0., 0.], [0., 0.], [1., 0.], [np.nextafter(1., 2.), 0.],
+                    [8., 8.], [8.2, 8.], [4., 4.]])
+    dense = local_crowd_densities(pos, 8, 8, spatial=False)
+    sparse = local_crowd_densities(pos, 8, 8, spatial=True)
+    np.testing.assert_array_equal(sparse, dense)
+    assert sparse[0] == pytest.approx(3 / (math.pi / 4))
+    assert sparse[-1] == pytest.approx(1 / math.pi)
+
+
+def test_large_crowd_seed_replay():
+    config = SimulationConfig(n_agents=300, room=Room(width=24, height=20), seed=41)
+    first, second = Simulation(config), Simulation(config)
+    for _ in range(3):
+        first.step()
+        second.step()
+    np.testing.assert_array_equal(first.positions, second.positions)
+    np.testing.assert_array_equal(first.velocities, second.velocities)
+
+
 def test_voronoi_mid_exit_no_ghost_mirror_spike():
     pts = np.array([
         [2.0, 2.0], [2.0, 6.0], [6.0, 2.0], [6.0, 6.0], [5.0, 4.0], [8.15, 4.0],

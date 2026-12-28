@@ -240,7 +240,9 @@ print(engine.time, engine.positions.shape)
 
 The public kernels in `src.physics.forces` accept floating NumPy arrays: positions and velocities `(N,2)`, radii `(N,)`. `pair_forces` returns force `(N,N,2)` and scalar load/contact matrices `(N,N)`. `total_forces` returns a `ForceResult` with total forces, pair normal load, elastic compression, boundary normal load, and overlaps. Calling low-level kernels assumes valid SI arrays; configuration validation applies at the simulation interface.
 
-`record=False` avoids sampled trajectory storage but still computes every-step maxima, exit events, CSV telemetry, and sampled arch durations. Memory and compute for the pair kernel grow quadratically with active crowd size. No spatial cutoff is imposed on the exponential force.
+`record=False` avoids sampled trajectory storage but still computes every-step maxima, exit events, CSV telemetry, and sampled arch durations. At 256 active agents or more, the kernels can use [spatial neighbor searches](MODEL_STATUS.md#spatial-neighbor-evaluation) to reduce pair evaluations. Returned force tensors still use quadratic memory.
+
+Run `python -m scripts.benchmark_neighbors` from the repository root to compare dense and tree kernels on seeded scenes of 100, 300 and 600 agents. The script reports median milliseconds over ten alternating runs per path, plus the largest difference in resultant force (N) and a check for identical densities.
 
 ## 6. Reading the data
 

@@ -103,3 +103,26 @@ def desired_directions(positions, radii, room: Room):
         target += transverse * (weight * turn * 2.5 * clearance)[:, None]
     delta = target - positions
     return delta / np.maximum(np.linalg.norm(delta, axis=1)[:, None], 1e-12)
+
+
+def neighbor_pairs(positions, radius, spatial):
+    """Return unordered candidate pairs within radius (m), or None for dense evaluation.
+
+    The (N, 2) positions are in meters. Each index pair occurs once, with
+    i < j. Round the search radius outwards so closed-disk callers can
+    recheck boundary points with their original distance comparison.
+    """
+    n = len(positions)
+    if spatial is False or n < 2 or (spatial is None and n < 256):
+        return None
+    if spatial is None:
+        # Ignore the outer 10% at each end of each axis for this decision
+        # only. A few distant agents can hide an almost complete pair list.
+        lo, hi = n // 10, n - 1 - n // 10
+        bounds = np.partition(positions, (lo, hi), axis=0)
+        if np.max(bounds[hi] - bounds[lo]) <= 2 * radius:
+            return None
+
+    from scipy.spatial import cKDTree
+
+    return cKDTree(positions).query_pairs(np.nextafter(radius, np.inf), output_type="ndarray")
